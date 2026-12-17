@@ -591,17 +591,19 @@ func (b *watchedBody) Read(buf []byte) (int, error) {
 
 	b.timer.Stop()
 
-	// A body whose end arrived is whole, whatever the timer did meanwhile.
-	if err == nil || errors.Is(err, io.EOF) {
-		return read, err //nolint:wrapcheck // the body's own error, unchanged
+	if err == nil {
+		return read, nil
 	}
 
 	// Once the watch has fired, a read fails with ErrStalled and nothing
 	// else, whatever the body says: over HTTP/2 that is the error of the
 	// context cancelled, which is this transport's own and no context of
 	// the caller's, and over HTTP/1 a second read finds a closed connection.
-	// A body the caller has closed says so itself. The cause read here is
-	// the first one given: the release at a read's error comes after it.
+	// Its end too: a server may end its response because this side left,
+	// and that end can arrive before the connection is closed. A body the
+	// caller has closed says so itself. The cause read here is the first
+	// one given: the release at a read's error, its end included, comes
+	// after it, so an end read before the watch fired is still an end.
 	if !b.closed.Load() && errors.Is(context.Cause(b.ctx), ErrStalled) {
 		return read, ErrStalled
 	}

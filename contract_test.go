@@ -654,6 +654,77 @@ func TestStalledBody(t *testing.T) {
 	})
 }
 
+// TestAStalledBodyTheServerThenEnds: a server that ends its response when the
+// client leaves has not sent the rest of it, and the read the stall ended
+// fails with ErrStalled all the same. That end reaches the client only when
+// it beats the close of the connection, which nothing outside the client
+// decides and few reads see: this makes two thousand of them, a failure is
+// real, and a pass is one of the runs it takes to say the same.
+func TestAStalledBodyTheServerThenEnds(t *testing.T) {
+	t.Parallel()
+
+	const (
+		// Short, for many stalls. A response that takes longer than this to
+		// begin, on a loaded machine, is a stall too, and no read of this
+		// test.
+		limit   = 5 * time.Millisecond
+		readers = 16
+		// Each is a connection the client closes, and a port the system
+		// keeps for a while after: counted, whatever the machine's speed.
+		reads = 2000
+	)
+
+	release := make(chan struct{})
+
+	// Over TLS, where a client says that it leaves before it closes.
+	server, roots := secure(t, stalling(nil, release), nil)
+
+	t.Cleanup(func() { close(release) })
+
+	var (
+		made  atomic.Int64
+		group sync.WaitGroup
+	)
+
+	for range readers {
+		group.Go(func() {
+			for made.Add(1) <= reads && !t.Failed() {
+				client := xhttp.NewClient(xhttp.Config{Roots: roots, StallTimeout: limit})
+
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/stops", http.NoBody)
+				if err != nil {
+					t.Error(err)
+
+					return
+				}
+
+				resp, err := client.Do(req)
+				if errors.Is(err, xhttp.ErrStalled) {
+					continue
+				}
+
+				if err != nil {
+					t.Error(err)
+
+					return
+				}
+
+				content, err := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+
+				// The one write of the server, or not yet that.
+				arrived := string(content)
+
+				if !errors.Is(err, xhttp.ErrStalled) || (arrived != "first" && arrived != "") {
+					t.Errorf("a body that stops: read %q, %v; want what arrived and ErrStalled", content, err)
+				}
+			}
+		})
+	}
+
+	group.Wait()
+}
+
 // TestAResponseThatDoesNotBegin: a server that takes a request and says
 // nothing fails it with ErrStalled once StallTimeout has passed, and with
 // neither of the context's errors; under a negative StallTimeout it is
