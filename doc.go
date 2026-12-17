@@ -33,7 +33,9 @@
 //     ([Config.StallTimeout]);
 //   - waits 30 seconds for a connection and 10 for the TLS handshake, and
 //     closes an HTTP/2 connection that answers no ping. The exchange as a
-//     whole has no limit but the request's context;
+//     whole has no limit but the request's context: a response body whose
+//     end was not read before that ended is not read to it, and the read
+//     fails with the context's cause;
 //   - trusts the system's roots and takes its proxy from the environment,
 //     unless [Config.Roots] or [Config.Proxy] say otherwise. A proxy that is
 //     given credentials is reached over https, or the request fails with

@@ -654,25 +654,48 @@ func TestStalledBody(t *testing.T) {
 	})
 }
 
-// TestAStalledBodyTheServerThenEnds: a server that ends its response when the
-// client leaves has not sent the rest of it, and the read the stall ended
-// fails with ErrStalled all the same. That end reaches the client only when
-// it beats the close of the connection, which nothing outside the client
-// decides and few reads see: this makes two thousand of them, a failure is
-// real, and a pass is one of the runs it takes to say the same.
-func TestAStalledBodyTheServerThenEnds(t *testing.T) {
-	t.Parallel()
+// leavings is how many times a test of what a server sends as the client
+// leaves makes its read. Each is a connection the client closes, and a port
+// the system keeps for a while after: counted, whatever the machine's speed.
+const leavings = 2000
 
-	const (
-		// Short, for many stalls. A response that takes longer than this to
-		// begin, on a loaded machine, is a stall too, and no read of this
-		// test.
-		limit   = 5 * time.Millisecond
-		readers = 16
-		// Each is a connection the client closes, and a port the system
-		// keeps for a while after: counted, whatever the machine's speed.
-		reads = 2000
+// leaving runs read leavings times, from sixteen goroutines, or until the
+// test has failed. A server that ends its response when the client leaves
+// has not sent the rest of it; that end reaches the client only when it beats
+// the close of the connection, which nothing outside the client decides and
+// few reads see. So a failure of such a test is real, and a pass is one of
+// the runs it takes to say the same.
+//
+// A test that calls it is not parallel: its connections would take the
+// processors from the tests that hold a server to a time limit, which run
+// once every test that is not parallel has ended.
+func leaving(t *testing.T, read func()) {
+	t.Helper()
+
+	var (
+		made  atomic.Int64
+		group sync.WaitGroup
 	)
+
+	for range 16 {
+		group.Go(func() {
+			for made.Add(1) <= leavings && !t.Failed() {
+				read()
+			}
+		})
+	}
+
+	group.Wait()
+}
+
+// TestAStalledBodyTheServerThenEnds: the read a stall ended fails with
+// ErrStalled, whatever end the server then gives its response.
+//
+//nolint:paralleltest // see leaving
+func TestAStalledBodyTheServerThenEnds(t *testing.T) {
+	// Short, for many stalls. A response that takes longer than this to
+	// begin, on a loaded machine, is a stall too, and no read of this test.
+	const limit = 5 * time.Millisecond
 
 	release := make(chan struct{})
 
@@ -681,17 +704,61 @@ func TestAStalledBodyTheServerThenEnds(t *testing.T) {
 
 	t.Cleanup(func() { close(release) })
 
-	var (
-		made  atomic.Int64
-		group sync.WaitGroup
-	)
+	leaving(t, func() {
+		client := xhttp.NewClient(xhttp.Config{Roots: roots, StallTimeout: limit})
 
-	for range readers {
-		group.Go(func() {
-			for made.Add(1) <= reads && !t.Failed() {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/stops", http.NoBody)
+		if err != nil {
+			t.Error(err)
+
+			return
+		}
+
+		resp, err := client.Do(req)
+		if errors.Is(err, xhttp.ErrStalled) {
+			return
+		}
+
+		if err != nil {
+			t.Error(err)
+
+			return
+		}
+
+		content, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+
+		// The one write of the server, or not yet that.
+		arrived := string(content)
+
+		if !errors.Is(err, xhttp.ErrStalled) || (arrived != "first" && arrived != "") {
+			t.Errorf("a body that stops: read %q, %v; want what arrived and ErrStalled", content, err)
+		}
+	})
+}
+
+// TestABodyTheServerEndsAfterItsRequest: the read of a body whose request
+// the caller has cancelled fails with the context's error, whatever end the
+// server then gives its response, with a stall watched for and with none.
+//
+//nolint:paralleltest // see leaving
+func TestABodyTheServerEndsAfterItsRequest(t *testing.T) {
+	for name, limit := range map[string]time.Duration{"watched": 0, "unwatched": -1} {
+		t.Run(name, func(t *testing.T) {
+			release := make(chan struct{})
+
+			// Over TLS, where a client says that it leaves before it closes.
+			server, roots := secure(t, stalling(nil, release), nil)
+
+			t.Cleanup(func() { close(release) })
+
+			leaving(t, func() {
 				client := xhttp.NewClient(xhttp.Config{Roots: roots, StallTimeout: limit})
 
-				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+"/stops", http.NoBody)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/stops", http.NoBody)
 				if err != nil {
 					t.Error(err)
 
@@ -699,30 +766,82 @@ func TestAStalledBodyTheServerThenEnds(t *testing.T) {
 				}
 
 				resp, err := client.Do(req)
-				if errors.Is(err, xhttp.ErrStalled) {
-					continue
-				}
-
 				if err != nil {
 					t.Error(err)
 
 					return
 				}
 
-				content, err := io.ReadAll(resp.Body)
-				_ = resp.Body.Close()
+				defer func() { _ = resp.Body.Close() }()
 
-				// The one write of the server, or not yet that.
-				arrived := string(content)
+				if _, err = io.ReadFull(resp.Body, make([]byte, len("first"))); err != nil {
+					t.Error(err)
 
-				if !errors.Is(err, xhttp.ErrStalled) || (arrived != "first" && arrived != "") {
-					t.Errorf("a body that stops: read %q, %v; want what arrived and ErrStalled", content, err)
+					return
 				}
-			}
+
+				// While the read below waits.
+				time.AfterFunc(time.Millisecond, cancel)
+
+				rest, err := io.ReadAll(resp.Body)
+				if !errors.Is(err, context.Canceled) || len(rest) != 0 {
+					t.Errorf(
+						"a body whose request was cancelled: read %q, %v; want nothing and the context's error",
+						rest,
+						err,
+					)
+				}
+			})
 		})
 	}
+}
 
-	group.Wait()
+// TestABodyReadAgainAfterItsEnd: a body read to its end before its request's
+// context ended still gives that end, when read again after.
+func TestABodyReadAgainAfterItsEnd(t *testing.T) {
+	t.Parallel()
+
+	versions(t, func(t *testing.T, major int, serve func(http.Handler) (string, xhttp.Config)) {
+		t.Helper()
+
+		address, config := serve(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("content"))
+		}))
+
+		for name, limit := range map[string]time.Duration{"watched": 0, "unwatched": -1} {
+			config.StallTimeout = limit
+			client := xhttp.NewClient(config)
+
+			ctx, cancel := context.WithCancel(t.Context())
+
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, http.NoBody)
+			if err != nil {
+				cancel()
+				t.Fatal(err)
+			}
+
+			resp, err := client.Do(req)
+			if err != nil {
+				cancel()
+				t.Fatal(err)
+			}
+
+			content, err := io.ReadAll(resp.Body)
+			if err != nil || string(content) != "content" || resp.ProtoMajor != major {
+				t.Errorf("%s: read %q, %v over HTTP/%d; want the content over HTTP/%d",
+					name, content, err, resp.ProtoMajor, major)
+			}
+
+			cancel()
+
+			if read, err := resp.Body.Read(make([]byte, 1)); read != 0 || err != io.EOF {
+				t.Errorf("%s: a body read again after its end and its request's: %d, %v; want 0 and io.EOF",
+					name, read, err)
+			}
+
+			_ = resp.Body.Close()
+		}
+	})
 }
 
 // TestAResponseThatDoesNotBegin: a server that takes a request and says
