@@ -54,7 +54,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 // device makes the certificate of a server no authority vouches for and no

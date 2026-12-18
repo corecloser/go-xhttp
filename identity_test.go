@@ -61,7 +61,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 var errNoKey = errors.New("the key is not there")

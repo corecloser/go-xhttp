@@ -42,7 +42,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 // local is the certificate of a server at this host's own addresses, signed

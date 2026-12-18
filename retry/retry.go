@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 // The Backoff and the MaxBackoff of Options that name none.

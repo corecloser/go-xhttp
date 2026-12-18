@@ -96,7 +96,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 // secure is an https server whose TLS configure may narrow, and the roots

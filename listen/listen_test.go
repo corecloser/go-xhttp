@@ -67,8 +67,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
-	"github.com/forkcloser/go-xhttp/listen"
+	"go.farcloser.world/xhttp"
+	"go.farcloser.world/xhttp/listen"
 )
 
 const (

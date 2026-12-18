@@ -18,7 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/forkcloser/go-xhttp/retry"
+	"go.farcloser.world/xhttp/retry"
 )
 
 // TestMethods: an idempotent method is sent again after a 503 and after an

@@ -30,7 +30,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp/internal/trust"
+	"go.farcloser.world/xhttp/internal/trust"
 )
 
 // shortly is an instant near enough that a test waits for it, and far
