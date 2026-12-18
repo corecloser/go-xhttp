@@ -283,7 +283,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		// is not a stalled body.
 		resp.Body = &handedOver{ReadWriteCloser: stream, cancel: cancel}
 	case t.stall == 0:
-		resp.Body = &released{ReadCloser: resp.Body, cancel: cancel}
+		resp.Body = &released{ReadCloser: resp.Body, ctx: ctx, cancel: cancel}
 	default:
 		resp.Body = watch(ctx, cancel, resp.Body, t.stall)
 	}
@@ -581,7 +581,12 @@ func watch(ctx context.Context, cancel context.CancelCauseFunc, body io.ReadClos
 	timer := time.AfterFunc(time.Duration(math.MaxInt64), func() { cancel(ErrStalled) })
 	timer.Stop()
 
-	return &watchedBody{ReadCloser: &released{ReadCloser: body, cancel: cancel}, limit: limit, timer: timer, ctx: ctx}
+	return &watchedBody{
+		ReadCloser: &released{ReadCloser: body, ctx: ctx, cancel: cancel},
+		limit:      limit,
+		timer:      timer,
+		ctx:        ctx,
+	}
 }
 
 func (b *watchedBody) Read(buf []byte) (int, error) {
@@ -623,21 +628,39 @@ func (b *watchedBody) Close() error {
 type released struct {
 	io.ReadCloser
 
+	ctx    context.Context //nolint:containedctx // the request's, kept to read whether it ended before its body
 	cancel context.CancelCauseFunc
+	// let is set once this body has released ctx itself: from there its end
+	// is no news of the request's.
+	let atomic.Bool
 }
 
 func (r *released) Read(buf []byte) (int, error) {
 	read, err := r.ReadCloser.Read(buf)
-	if err != nil {
-		r.cancel(nil)
+	if err == nil {
+		return read, nil
 	}
 
-	return read, err //nolint:wrapcheck // the body's own error, unchanged
+	// The end of a body whose request had ended is not that body's end: a
+	// server may end its response because this side left, and that end can
+	// arrive before the connection is closed. The read fails with what
+	// ended the request, as it does when the close comes first.
+	if errors.Is(err, io.EOF) && !r.let.Load() {
+		if cause := context.Cause(r.ctx); cause != nil {
+			err = cause
+		}
+	}
+
+	r.let.Store(true)
+	r.cancel(nil)
+
+	return read, err
 }
 
 func (r *released) Close() error {
 	err := r.ReadCloser.Close()
 
+	r.let.Store(true)
 	r.cancel(nil)
 
 	return err //nolint:wrapcheck // the body's own error, unchanged
