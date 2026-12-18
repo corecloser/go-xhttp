@@ -19,7 +19,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 var (

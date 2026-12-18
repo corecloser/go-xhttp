@@ -48,7 +48,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 // keys makes one key of each kind a certificate of a TLS server holds.

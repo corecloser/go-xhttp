@@ -3,7 +3,7 @@ package xhttp
 import (
 	"errors"
 
-	"github.com/forkcloser/go-xhttp/internal/trust"
+	"go.farcloser.world/xhttp/internal/trust"
 )
 
 var (

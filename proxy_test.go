@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 var errNoProxy = errors.New("the stand-in picked no proxy")

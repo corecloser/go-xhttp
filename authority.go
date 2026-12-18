@@ -4,7 +4,7 @@ import (
 	"crypto/x509"
 	"net/url"
 
-	"github.com/forkcloser/go-xhttp/internal/trust"
+	"go.farcloser.world/xhttp/internal/trust"
 )
 
 // Authority is the servers an authority of the program's own vouches for,

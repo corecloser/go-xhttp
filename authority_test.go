@@ -59,7 +59,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 // billing is the URI the servers of these tests are known by.

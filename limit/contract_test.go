@@ -53,9 +53,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
-	"github.com/forkcloser/go-xhttp/limit"
-	"github.com/forkcloser/go-xhttp/retry"
+	"go.farcloser.world/xhttp"
+	"go.farcloser.world/xhttp/limit"
+	"go.farcloser.world/xhttp/retry"
 )
 
 var (

@@ -8,8 +8,8 @@ program does.
 
 ```go
 import (
-	"github.com/forkcloser/go-xhttp"
-	"github.com/forkcloser/go-xhttp/retry"
+	"go.farcloser.world/xhttp"
+	"go.farcloser.world/xhttp/retry"
 )
 
 client := xhttp.NewClient(xhttp.Config{})
@@ -166,7 +166,7 @@ A server that knows its clients takes its connections from `listen.New`,
 which wraps a listener of your own and is served by `http.Server.Serve`:
 
 ```go
-import "github.com/forkcloser/go-xhttp/listen"
+import "go.farcloser.world/xhttp/listen"
 
 listener := listen.New(inner, listen.Config{
 	Identity:  func() (*tls.Certificate, error) { return current.Load(), nil },
@@ -256,7 +256,7 @@ A client asks a server no faster than it should, and for no more at once,
 with the two functions of `limit`, each around any `http.RoundTripper`:
 
 ```go
-import "github.com/forkcloser/go-xhttp/limit"
+import "go.farcloser.world/xhttp/limit"
 
 client := xhttp.NewClient(xhttp.Config{})
 transport := limit.Spaced(client.Transport, time.Minute/100)
@@ -277,10 +277,10 @@ client.Transport = limit.Parallel(transport, 8)
 A limit is its transport's, whatever the host: a program with a limit for
 each server makes a transport for each.
 
-The package docs hold the whole contract: `go doc github.com/forkcloser/go-xhttp`,
-`go doc github.com/forkcloser/go-xhttp/limit`,
-`go doc github.com/forkcloser/go-xhttp/listen` and
-`go doc github.com/forkcloser/go-xhttp/retry`.
+The package docs hold the whole contract: `go doc go.farcloser.world/xhttp`,
+`go doc go.farcloser.world/xhttp/limit`,
+`go doc go.farcloser.world/xhttp/listen` and
+`go doc go.farcloser.world/xhttp/retry`.
 
 ## Developing
 

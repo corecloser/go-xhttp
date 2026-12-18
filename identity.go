@@ -9,7 +9,7 @@ import (
 	"net/http/httptrace"
 	"strings"
 
-	"github.com/forkcloser/go-xhttp/internal/trust"
+	"go.farcloser.world/xhttp/internal/trust"
 )
 
 type dialer = func(ctx context.Context, network, address string) (net.Conn, error)

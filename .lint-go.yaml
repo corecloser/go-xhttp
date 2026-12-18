@@ -72,4 +72,4 @@ golangci:
         ignore-package-globs:
           # The module's own internal packages: an error one of them returns
           # is this module's already, wrapped where it was made.
-          - github.com/forkcloser/go-xhttp/internal/*
+          - go.farcloser.world/xhttp/internal/*

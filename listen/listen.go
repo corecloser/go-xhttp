@@ -51,8 +51,8 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/forkcloser/go-xhttp"
-	"github.com/forkcloser/go-xhttp/internal/trust"
+	"go.farcloser.world/xhttp"
+	"go.farcloser.world/xhttp/internal/trust"
 )
 
 var (

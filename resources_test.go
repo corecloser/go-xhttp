@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/forkcloser/go-xhttp"
+	"go.farcloser.world/xhttp"
 )
 
 // errUnexpected is the error of a step of a test that did not go as planned.

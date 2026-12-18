@@ -18,7 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/forkcloser/go-xhttp/internal/trust"
+	"go.farcloser.world/xhttp/internal/trust"
 )
 
 // https is the one scheme the baseline sends, and a credential travels.
