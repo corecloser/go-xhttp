@@ -66,7 +66,8 @@ var (
 // and exactly one of Authority and Keys: a server knows its clients one way.
 type Config struct {
 	// TLS is the level of every connection the listener takes, with the
-	// meaning it has for a transport. The zero value is the strictest.
+	// meaning it has for a transport. The zero value is the strictest, and
+	// [xhttp.Obsolete] is no level of a listener.
 	TLS xhttp.TLSLevel
 	// Certificates is the level of the keys a client is known by, with the
 	// meaning it has for a transport: under an Authority the keys of a
@@ -169,8 +170,10 @@ func New(inner net.Listener, config Config) net.Listener {
 		SessionTicketsDisabled: true,
 	}
 
-	if !trust.Level(shared, int(config.TLS)) {
-		panic(fmt.Sprintf("listen: there is no TLS level %d", config.TLS))
+	// What a transport gives up to reach a device that has nothing else, a
+	// listener has no client to give up for.
+	if config.TLS == xhttp.Obsolete || !trust.Level(shared, int(config.TLS)) {
+		panic(fmt.Sprintf("listen: there is no TLS level %d for a listener", config.TLS))
 	}
 
 	if !trust.KeyLevel(int(config.Certificates)) {

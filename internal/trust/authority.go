@@ -178,6 +178,7 @@ const (
 	anyHybrid
 	classical
 	legacy
+	obsolete
 )
 
 // Level makes config accept what the level of that number does, and
@@ -199,6 +200,18 @@ func Level(config *tls.Config, level int) bool {
 	case classical:
 	case legacy:
 		// Go's own, TLS 1.2 and the exchanges of 256 bits included.
+		return true
+	case obsolete:
+		// A list given to crypto/tls is offered in place of its own, for TLS
+		// 1.2 and below, so it is its own and the two: every suite it has
+		// and does not call insecure is one it offers by default.
+		for _, suite := range tls.CipherSuites() {
+			config.CipherSuites = append(config.CipherSuites, suite.ID)
+		}
+
+		config.CipherSuites = append(config.CipherSuites,
+			tls.TLS_RSA_WITH_AES_128_GCM_SHA256, tls.TLS_RSA_WITH_AES_256_GCM_SHA384)
+
 		return true
 	default:
 		return false

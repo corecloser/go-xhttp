@@ -241,7 +241,7 @@ func TestARefusedRequestHasItsBodyClosed(t *testing.T) {
 func TestUnknownLevelPanics(t *testing.T) {
 	t.Parallel()
 
-	for _, level := range []xhttp.TLSLevel{-1, xhttp.Legacy + 1} {
+	for _, level := range []xhttp.TLSLevel{-1, xhttp.Obsolete + 1} {
 		for name, build := range map[string]func(xhttp.Config){
 			"NewTransport": func(config xhttp.Config) { xhttp.NewTransport(config) },
 			"NewClient":    func(config xhttp.Config) { xhttp.NewClient(config) },

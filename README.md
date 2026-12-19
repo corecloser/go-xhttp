@@ -23,7 +23,7 @@ client.Transport = retry.NewTransport(client.Transport, retry.Options{Retries: 3
 | Scheme | https only, `ErrCleartext` otherwise | `Config.Cleartext` |
 | Proxy | the environment's; credentials for it over https only, or to a loopback address (`127.0.0.1`, `[::1]`; not the name `localhost`), `ErrCleartext` otherwise | `Config.Proxy`, `Config.Cleartext` |
 | Trust | the system's roots | `Config.Roots`; or `Config.Pin`, one server by its certificate's fingerprint or by its public key, and no other host, `ErrPinMismatch` otherwise; or `Config.Authority`, the servers of an authority of your own by the URI in their certificates, `ErrAuthorityMismatch` otherwise |
-| TLS | `HybridP384`: TLS 1.3, and one key exchange, the curve P-384 with ML-KEM-1024 | `Config.TLS`, for the whole transport: `AnyHybrid`, the hybrids of ML-KEM-768 as well; `Classical`, P-384 or P-521 alone as well; `Legacy`, TLS as Go defaults it |
+| TLS | `HybridP384`: TLS 1.3, and one key exchange, the curve P-384 with ML-KEM-1024 | `Config.TLS`, for the whole transport: `AnyHybrid`, the hybrids of ML-KEM-768 as well; `Classical`, P-384 or P-521 alone as well; `Legacy`, TLS as Go defaults it; `Obsolete`, under a `Config.Pin` only, the RSA key exchange of TLS 1.2 as well |
 | Certificate keys | `StrongestKeys`: ML-DSA-87 or the curve P-521 for every key of a chain, the root's included, each certificate under the root signed with ML-DSA-87 or with ECDSA and SHA-512; under a pin, for the server's own key; `ErrWeakKey` otherwise | `Config.Certificates`, for the whole transport: `LongKeys`, the curve P-384, RSA from 3072 bits and the smaller ML-DSA as well; `AnyKeys`, whatever Go verifies |
 | Silent server | a request the server stops taking for a minute, a response that has not begun a minute after the request was sent, or a read of its body that waits a minute for a byte, fails with `ErrStalled` | `Config.StallTimeout`, negative to wait for ever |
 | Redirects | none from https to anything else, under any client; at most 10 under `NewClient` | a client of your own, for another limit |
@@ -79,6 +79,12 @@ another host or another port is not sent, it takes no proxy, and a server
 that presents another certificate is `ErrPinMismatch`, which holds the
 fingerprint presented. A certificate that is renewed is another certificate,
 and another pin.
+
+A device whose server agrees its keys by RSA and nothing else, as some
+embedded ones do, completes no handshake at `Legacy`: Go offers that
+exchange to nobody. `TLS: xhttp.Obsolete` offers it as well, with AES-GCM,
+to a pinned server and to no other. Such a session has no forward secrecy:
+whoever recorded it reads it the day they have the device's key.
 
 A server known by its key alone, whose certificate is made anew around it,
 is pinned to the key instead:

@@ -59,7 +59,8 @@ type transport struct {
 // on a TLSLevel or a KeyLevel there is none of, and on what a Config cannot
 // say together:
 // a Pin with Roots, a Proxy or Cleartext; an Identity with a Proxy or
-// Cleartext; an Authority with Roots, a Pin, a Proxy or Cleartext.
+// Cleartext; an Authority with Roots, a Pin, a Proxy or Cleartext; and on
+// [Obsolete] without a Pin.
 func NewTransport(config Config) http.RoundTripper {
 	// A Config that says both is the program's mistake: roots would not be
 	// consulted, a proxy is another server than the pinned one, and a
@@ -84,6 +85,12 @@ func NewTransport(config Config) http.RoundTripper {
 		(config.Roots != nil || config.Pin.set || config.Proxy != nil || config.Cleartext) {
 		panic("xhttp: a transport with an Authority trusts by nothing else, takes no proxy and sends nothing " +
 			"in cleartext: Config.Roots, Config.Pin, Config.Proxy and Config.Cleartext must be unset")
+	}
+
+	// An exchange with no forward secrecy is for the one server the program
+	// names by its certificate, never for whatever host a request is for.
+	if config.TLS == Obsolete && !config.Pin.set {
+		panic("xhttp: the Obsolete level is for a pinned server and no other: Config.Pin must be set")
 	}
 
 	presents := config.Identity != nil || trust.Authority(config.Authority).Set()
