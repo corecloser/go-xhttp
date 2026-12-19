@@ -250,6 +250,10 @@ one, asks `Options.Delay` for the wait a transport would make: the longer of
 the backoff before that retry and of what the response's `Retry-After` asks,
 and false when the response asks for longer than `Options.MaxRetryAfter`.
 
+A caller that only says the wait, in an error for one, reads it with
+`retry.After`: what the response's `Retry-After` asks for, in seconds or as
+a date, with no backoff and no bound.
+
 ## Limits
 
 A client asks a server no faster than it should, and for no more at once,

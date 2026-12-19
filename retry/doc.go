@@ -105,6 +105,10 @@
 //
 //	wait, ok := options.Delay(failures, resp)
 //
+// [After] is what a response asks for with Retry-After and nothing more, no
+// backoff and no bound: for a caller that reports the wait, in an error for
+// one, and leaves it to another to make.
+//
 // A retry is a log/slog record at the debug level, with the method, the host
 // and the cause: the status, or the attempt's error. The package writes
 // neither the path nor the query, and of an error net/http's client worded,

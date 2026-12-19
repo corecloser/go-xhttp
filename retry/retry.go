@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -271,9 +272,9 @@ func (w waits) before(retry int, resp *http.Response) (time.Duration, bool) {
 	var asked time.Duration
 
 	if resp != nil {
-		var obeyed bool
-
-		if asked, obeyed = retryAfter(resp.Header.Get("Retry-After"), w.obeys); !obeyed {
+		// The longest Duration is After's word for more than a Duration
+		// holds, which is more than any bound, that one included.
+		if asked, _ = After(resp.Header); asked > w.obeys || asked == math.MaxInt64 {
 			return 0, false
 		}
 	}
@@ -436,13 +437,20 @@ func permanent(err error) bool {
 	return untrusted
 }
 
-// retryAfter is the wait a Retry-After header asks for (RFC 9110 section
-// 10.2.3: a number of seconds, or a date), and whether it is obeyed: one
-// longer than limit is not. No header, one that is neither form and a date
-// in the past ask for no wait.
-func retryAfter(value string, limit time.Duration) (time.Duration, bool) {
+// After is the wait a response asks for with its Retry-After header (RFC
+// 9110 section 10.2.3: a number of seconds, or a date, which is counted
+// from now), and whether it asks for one: a response with no such header,
+// or with one that is neither form, asks for none. A date that has passed
+// asks for no wait, and a number of seconds no Duration holds for the
+// longest Duration.
+//
+// It is for a caller that says the wait and does not make it: an error
+// that tells its own caller when the server would be asked again. The wait
+// a transport of this package makes is [Options.Delay]'s.
+func After(header http.Header) (wait time.Duration, asked bool) {
+	value := header.Get("Retry-After")
 	if value == "" {
-		return 0, true
+		return 0, false
 	}
 
 	// Digits and nothing else: ParseInt alone also reads a sign.
@@ -450,8 +458,8 @@ func retryAfter(value string, limit time.Duration) (time.Duration, bool) {
 		// Compared in seconds: a number of them read from a header
 		// overflows a duration. One too large for 64 bits is an error.
 		seconds, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || seconds > int64(limit/time.Second) {
-			return 0, false
+		if err != nil || seconds > int64(math.MaxInt64/time.Second) {
+			return math.MaxInt64, true
 		}
 
 		return time.Duration(seconds) * time.Second, true
@@ -459,12 +467,10 @@ func retryAfter(value string, limit time.Duration) (time.Duration, bool) {
 
 	date, err := http.ParseTime(value)
 	if err != nil {
-		return 0, true
+		return 0, false
 	}
 
-	wait := time.Until(date)
-
-	return max(wait, 0), wait <= limit
+	return max(time.Until(date), 0), true
 }
 
 // sleep waits, or returns why the context ended first.
