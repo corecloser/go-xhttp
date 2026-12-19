@@ -1,0 +1,14 @@
+description: "Go's net/http client under a strict default: https only, TLS 1.3 with a post-quantum hybrid key exchange, strong certificate keys, stall timeouts and scoped credentials. Anything weaker is asked for by name."
+topics:
+  - certificate-pinning
+  - go
+  - go-library
+  - golang
+  - http
+  - http-client
+  - ml-kem
+  - post-quantum
+  - retry
+  - security
+  - tls
+  - tls13
