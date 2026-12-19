@@ -483,12 +483,13 @@ func TestAPinExcludesWhatItReplaces(t *testing.T) {
 }
 
 // TestAPinnedTransportTakesNoProxy: the environment's proxy is not asked for
-// the pinned host. net/http reads the environment once for a process, so the
-// request is made by this test binary run again, with an environment of its
-// own. The pinned host is an address of the range kept for documentation
-// (RFC 5737), where nothing answers: not this machine, for which net/http
-// asks no proxy whatever the environment says, and not a name, which a
-// network that answers every name would give a server to.
+// the pinned host, nor for the fingerprint of a server to pin. net/http reads
+// the environment once for a process, so the request is made by this test
+// binary run again, with an environment of its own. The pinned host is an
+// address of the range kept for documentation (RFC 5737), where nothing
+// answers: not this machine, for which net/http asks no proxy whatever the
+// environment says, and not a name, which a network that answers every name
+// would give a server to.
 func TestAPinnedTransportTakesNoProxy(t *testing.T) {
 	t.Parallel()
 
@@ -506,6 +507,14 @@ func TestAPinnedTransportTakesNoProxy(t *testing.T) {
 		_, err := get(ctx, t, client, (&url.URL{Scheme: "https", Host: server}).String())
 		if err == nil || errors.Is(err, xhttp.ErrPinMismatch) {
 			t.Errorf("a request for the pinned host, where nothing answers: %v, want an error of the dialing", err)
+		}
+
+		// And reading the fingerprint to pin goes the same way.
+		ctx, cancel = context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+
+		if read, err := xhttp.UnverifiedFingerprint(ctx, server); err == nil {
+			t.Errorf("a fingerprint was read where nothing answers: %s", read)
 		}
 
 		return
@@ -526,6 +535,6 @@ func TestAPinnedTransportTakesNoProxy(t *testing.T) {
 	}
 
 	if seen := proxy.took(); len(seen) != 0 {
-		t.Errorf("the proxy the environment names was asked %+v by a pinned transport", seen)
+		t.Errorf("the proxy the environment names was asked %+v by a pinned transport, or for a fingerprint", seen)
 	}
 }

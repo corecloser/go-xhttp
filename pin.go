@@ -1,6 +1,7 @@
 package xhttp
 
 import (
+	"context"
 	"crypto"
 	"crypto/sha256"
 	"crypto/tls"
@@ -8,8 +9,11 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"slices"
 	"strings"
+
+	"go.farcloser.world/xhttp/internal/trust"
 )
 
 // Pin is a server trusted by the fingerprint of its certificate, or by its
@@ -91,6 +95,67 @@ func NewPin(server, fingerprint string) (Pin, error) {
 	}
 
 	return made, nil
+}
+
+// UnverifiedFingerprint connects to server and returns the fingerprint of
+// the certificate it presents, as [NewPin] takes one: the first meeting with
+// a server that is to be pinned, a device with a certificate of its own
+// making, which has no other.
+//
+// Nothing vouches for what it returns. Whoever answers at that address
+// presented it, the device or anything on the way to it: it is to be
+// compared with what the device says of itself by another way, on its own
+// screen or its label, before it is pinned. A pin made of it unread trusts
+// whoever answered that once.
+//
+// The server is written as for [NewPin], and anything else is [ErrPin]. The
+// handshake is completed, so the server holds the key of what it presented;
+// nothing else of the certificate is looked at, no request is sent and the
+// connection is closed. It gives the server the name and the protocols a
+// pinned transport does, offers what [Obsolete] does and takes no proxy, so
+// that it reads what a pinned transport is presented, of every server one
+// reaches but one: it has no certificate to present, and a server that asks
+// for the client's before it ends the handshake, as TLS 1.2 has it, is not
+// read. A handshake that fails is [ErrHandshakeRefused], as a transport's
+// is. ctx bounds the whole of it, within the 30 seconds a transport gives a
+// connection and the 10 it gives a handshake.
+func UnverifiedFingerprint(ctx context.Context, server string) (string, error) {
+	parsed, err := parseHost(server)
+	if err != nil {
+		return "", fmt.Errorf("%w: host %q: %w", ErrPin, server, err)
+	}
+
+	raw, err := (&net.Dialer{Timeout: dialTimeout}).DialContext(ctx, "tcp", parsed.String())
+	if err != nil {
+		return "", fmt.Errorf("reaching %s: %w", parsed, err)
+	}
+
+	defer raw.Close() //nolint:errcheck // nothing was sent that a failed close could lose
+
+	// The name and the protocols a pinned transport gives the server, which
+	// may choose what it presents by either.
+	// #nosec G402 -- what is presented is returned for a human to verify, and nothing is sent over the connection
+	offer := &tls.Config{InsecureSkipVerify: true, ServerName: parsed.name, NextProtos: []string{"h2", "http/1.1"}}
+	trust.Level(offer, int(Obsolete))
+
+	within, cancel := context.WithTimeout(ctx, tlsHandshakeTimeout)
+	defer cancel()
+
+	secured := tls.Client(raw, offer)
+	if err = secured.HandshakeContext(within); err != nil {
+		// A handshake cut short by its context refused nothing.
+		if within.Err() == nil && !ofTheNetwork(err) {
+			err = fmt.Errorf("%w: %w", ErrHandshakeRefused, err)
+		}
+
+		return "", fmt.Errorf("reading the certificate of %s: %w", parsed, err)
+	}
+
+	// On the client's side the peer's certificates are never empty, and the
+	// first is the server's own.
+	sum := sha256.Sum256(secured.ConnectionState().PeerCertificates[0].Raw)
+
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // NewKeyPin returns the pin of server to its public key, in place of its
