@@ -66,28 +66,28 @@
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/farcloser/limen/v0.36.0/limen_0.36.0_darwin_arm64.tar.gz",
-      "checksum": "C8D8DCAD72B4B2706A15902CC5EAE97112AA20CC0886AF4A4E1FC940CE9B7FB9",
+      "id": "github_release/github.com/farcloser/limen/v0.37.0/limen_0.37.0_darwin_arm64.tar.gz",
+      "checksum": "A93976EF787F197859F3341440AFABA0F6E2EFEAF17A5763F212B71C4735BCFD",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/farcloser/limen/v0.36.0/limen_0.36.0_linux_amd64.tar.gz",
-      "checksum": "8CC5A56527E3DF69461EA4DEC9818D3B1EA678D75548ACFCD3AE9AFD8CBA2CE4",
+      "id": "github_release/github.com/farcloser/limen/v0.37.0/limen_0.37.0_linux_amd64.tar.gz",
+      "checksum": "86D7CB91B5A3EB9C3EB805CC41A8FB6A7D54BB685E5EC45BE6DC4B23A4968566",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/farcloser/limen/v0.36.0/limen_0.36.0_linux_arm64.tar.gz",
-      "checksum": "14CC81A0C34F9A6B89C6DDD1D0C2A2C7DCC5663024876DF0DFCD1B2CE65B1DB3",
+      "id": "github_release/github.com/farcloser/limen/v0.37.0/limen_0.37.0_linux_arm64.tar.gz",
+      "checksum": "CE8A7AD72A3F876CA79C57F910865ADC35FA45EFA53F155CD348D5C9F2DCEDA1",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/farcloser/limen/v0.36.0/limen_0.36.0_windows_amd64.tar.gz",
-      "checksum": "B3FCB7E53B3FEB57C25F2A24550E8275DBB88C2E241BD4A1669DDDA338317A6F",
+      "id": "github_release/github.com/farcloser/limen/v0.37.0/limen_0.37.0_windows_amd64.tar.gz",
+      "checksum": "8181398F54E1967240DDF8976C7F274A7FD5F0DE12ED4D1B9CCF1BDB3B574032",
       "algorithm": "sha256"
     },
     {
-      "id": "github_release/github.com/farcloser/limen/v0.36.0/limen_0.36.0_windows_arm64.tar.gz",
-      "checksum": "56B3B6E645EF9B6C7719EC11765DAF8BCDAD0DFD85F5B16D64E65DB1D31E8DC6",
+      "id": "github_release/github.com/farcloser/limen/v0.37.0/limen_0.37.0_windows_arm64.tar.gz",
+      "checksum": "737BEB89783F6E4958A4AD631A7B2C0FB3C948CF1BBFFF37A517377D3D7F6630",
       "algorithm": "sha256"
     },
     {
