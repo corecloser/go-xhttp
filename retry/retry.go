@@ -41,7 +41,8 @@ type Options struct {
 	MaxRetryAfter time.Duration
 	// Statuses are the response statuses a request is sent again for,
 	// which a protocol that names its own sets. None is 408, 429, 500,
-	// 502, 503 and 504.
+	// 502, 503 and 504. With 429 among them a request answered 429 is
+	// sent again whatever its method; without it none is, a GET neither.
 	Statuses []int
 }
 
@@ -246,7 +247,7 @@ func (t *transport) wait(req *http.Request, resp *http.Response, err error, retr
 		resp = nil
 	// No response and no error is a base that broke its contract: its
 	// answer goes back as it is.
-	case resp == nil || !idempotent(req) || !slices.Contains(t.statuses, resp.StatusCode):
+	case resp == nil || !slices.Contains(t.statuses, resp.StatusCode) || !idempotent(req) && !refused(resp):
 		return 0, false
 	}
 
@@ -398,6 +399,15 @@ func idempotent(req *http.Request) bool {
 
 		return key || legacy
 	}
+}
+
+// refused reports an answer taken for a server that did not act on the
+// request, so that sending it again does it once whatever it is: a 429.
+// That is the use servers that limit a rate make of it, and not a promise
+// of RFC 6585. No other status is taken so: a 503 or a 504 may be a
+// gateway's word on a request its server did act on.
+func refused(resp *http.Response) bool {
+	return resp.StatusCode == http.StatusTooManyRequests
 }
 
 // unsent reports an error that came before anything was sent: the connection

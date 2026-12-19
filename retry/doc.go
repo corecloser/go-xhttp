@@ -14,7 +14,15 @@
 // GET, HEAD, OPTIONS, TRACE, PUT or DELETE, the idempotent methods of RFC 9110
 // section 9.2.2, or it carries an Idempotency-Key or X-Idempotency-Key header,
 // whatever its value, as net/http reads it. Any other request is sent again
-// only when no connection could be made, since nothing was sent.
+// only when nothing was done with it: when no connection could be made,
+// since nothing was sent, and when it was answered 429, a POST as any
+// other. RFC 6585 section 4 gives that status to a client that "has sent
+// too many requests", and does not say that the request was left undone:
+// that is how servers that limit a rate use it, turning a request away in
+// place of acting on it, and this package takes a 429 so. A caller whose
+// server may act on a request and answer 429 all the same leaves 429 out of
+// [Options.Statuses]; no request is then sent again for one, a GET
+// neither.
 //
 // A request with a body is sent again only if it has a GetBody, which
 // http.NewRequest sets for a body in memory. One whose body is a stream is
@@ -35,7 +43,8 @@
 // The key says that the request may be sent twice, and one with no value
 // puts no header on the wire: net/http reads it so too. The statuses say
 // what may help, and never what is safe: a request that may not be sent
-// twice is sent once, whatever its answer.
+// twice is sent once, whatever its answer, but for a 429, taken for a
+// request the server did not act on.
 //
 // The same section of RFC 9110 ends: "A client SHOULD NOT automatically retry
 // a failed automatic retry." With [Options.Retries] above one this package
