@@ -654,7 +654,9 @@ func TestWhatAConfigCannotSay(t *testing.T) {
 		"no Identity, with Keys":        {inner, listen.Config{Keys: keys}},
 		"neither an Authority nor Keys": {inner, listen.Config{Identity: identity}},
 		"an Authority and Keys":         {inner, listen.Config{Identity: identity, Authority: known, Keys: keys}},
-		"a level there is none of":      {inner, listen.Config{Identity: identity, Authority: known, TLS: xhttp.Legacy + 1}},
+		"a level there is none of":      {inner, listen.Config{Identity: identity, Authority: known, TLS: xhttp.Obsolete + 1}},
+		"Obsolete, with an Authority":   {inner, listen.Config{Identity: identity, Authority: known, TLS: xhttp.Obsolete}},
+		"Obsolete, with Keys":           {inner, listen.Config{Identity: identity, Keys: keys, TLS: xhttp.Obsolete}},
 		"a level below the first":       {inner, listen.Config{Identity: identity, Keys: keys, TLS: -1}},
 		"a key level there is none of": {
 			inner, listen.Config{Identity: identity, Authority: known, Certificates: xhttp.AnyKeys + 1},

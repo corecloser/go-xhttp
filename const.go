@@ -25,6 +25,13 @@ const (
 	// Legacy is TLS as Go defaults it, 1.2 and every key exchange Go has
 	// included, for a server that has nothing better.
 	Legacy
+	// Obsolete is Legacy and, as well, the RSA key exchange of TLS 1.2
+	// with AES-GCM, which Go offers to nobody that does not ask for it: for
+	// a device whose server has no other. Such a session has no forward
+	// secrecy: whoever recorded it reads it the day they have the server's
+	// key. It is for a server known by a [Pin] and for no other:
+	// [NewTransport] panics on a Config that names it without one.
+	Obsolete
 )
 
 // KeyLevel is what a transport's connections accept of the keys a server

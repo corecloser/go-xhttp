@@ -17,7 +17,8 @@
 //     together, or not at all ([HybridP384]). [AnyHybrid], [Classical] and
 //     [Legacy] each give something of that up for every connection of the
 //     transport that names them, and for no other: a program that needs two
-//     levels makes two transports;
+//     levels makes two transports. [Obsolete] gives up forward secrecy as
+//     well, for a pinned server alone;
 //   - takes a server known by keys of ML-DSA-87 or of the curve P-521, and
 //     by no other ([StrongestKeys]): its certificate's and, under roots or
 //     an authority, that of every certificate of a chain that vouches for
