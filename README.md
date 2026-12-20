@@ -177,6 +177,39 @@ client := xhttp.NewClient(xhttp.Config{
 - `ErrIdentity` is the function's failure; `ErrIdentityRefused` is the
   server's refusal of the certificate, or of a client that has none.
 
+## A protocol that is not HTTP
+
+`NewDialer` makes the TLS connection alone, from the `Config` a transport is
+made from, for a protocol that is spoken over TLS and is not HTTP: the same
+levels, the same ways to know the server, the same certificate presented.
+
+```go
+dialer := xhttp.NewDialer(xhttp.Config{Pin: pin, TLS: xhttp.Legacy})
+
+conn, err := dialer.DialContext(ctx, "tcp", "device.test:8883")
+```
+
+- The connection comes back once the handshake is done, and is the caller's:
+  to write to, to give deadlines, to close. It is an `*xhttp.Conn`:
+  crypto/tls's connection, with every method it has. A library that tells
+  TLS by the type `*tls.Conn`, as `net/smtp` does before it authenticates,
+  is given `conn.(*xhttp.Conn).Conn`. No protocol is offered the server
+  (ALPN).
+- The server is known as a transport knows it: under `Config.Roots` or the
+  system's by the host of the address, by `Config.Pin`, or by
+  `Config.Authority`. A dialer with a `Pin` dials no other address.
+- The errors are a transport's. With TLS 1.3 a server refuses the client's
+  certificate once the handshake is over for the client: it is then a read
+  of the connection that fails with `ErrIdentityRefused`; a read of the
+  `*tls.Conn` inside it fails as crypto/tls has it.
+- An address with no host is refused, and nothing is dialed.
+- With an `Identity` and no `Pin`, and with an `Authority`, the connection
+  ends with the certificate it was made with: a read or a write past that
+  fails with `ErrExpired`.
+- A dialer takes no proxy, the environment's included, and `NewDialer`
+  panics on what a `Config` says of requests: `Proxy`, `Cleartext`,
+  `UserAgent`, `StallTimeout`.
+
 ## The server's side
 
 A server that knows its clients takes its connections from `listen.New`,
