@@ -80,6 +80,17 @@ that presents another certificate is `ErrPinMismatch`, which holds the
 fingerprint presented. A certificate that is renewed is another certificate,
 and another pin.
 
+A device met for the first time has its fingerprint read from it:
+
+```go
+fingerprint, err := xhttp.UnverifiedFingerprint(ctx, "192.0.2.10:8443")
+```
+
+Nothing vouches for what that returns: whoever answered at that address
+presented it. It is for a person to compare with what the device shows of
+itself, on its screen or its label, before it is given to `NewPin`. No
+request is sent, and there is no client that trusts a server unread.
+
 A device whose server agrees its keys by RSA and nothing else, as some
 embedded ones do, completes no handshake at `Legacy`: Go offers that
 exchange to nobody. `TLS: xhttp.Obsolete` offers it as well, with AES-GCM,
