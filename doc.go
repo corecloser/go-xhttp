@@ -73,6 +73,11 @@
 // as under any transport, and so is one that names the websocket in its
 // Upgrade header alone.
 //
+// A protocol that is not HTTP and is spoken over TLS gets its connections
+// from a [Dialer], made by [NewDialer] from the same Config: the levels,
+// the way a server is known and the identity are a transport's, and the
+// connection is the caller's once the handshake is done.
+//
 // A transport carries no request that a redirect leads to from https to
 // anything else, whatever client follows the redirect, and a client from
 // [NewClient] follows at most ten: both are [ErrRedirect]. [Authorize] adds a

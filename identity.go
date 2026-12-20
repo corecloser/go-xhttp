@@ -42,25 +42,41 @@ type presenter struct {
 // presenting is the Transport.DialTLSContext of a transport under config,
 // which has an Identity or an Authority.
 func presenting(config Config, dial dialer) dialer {
-	shared := tlsConfig(config)
 	// Offered by net/http on the tls.Config it is given, which this one is
 	// not.
-	shared.NextProtos = []string{"h2", "http/1.1"}
+	made := presenterOf(config, dial, "h2", "http/1.1")
+
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		secured, err := made.connect(ctx, network, address)
+		if err != nil {
+			// And no *tls.Conn that is nil, which is a net.Conn that is not.
+			return nil, err
+		}
+
+		return secured, nil
+	}
+}
+
+// presenterOf makes the TLS connections config asks for over what dial
+// makes, each offered those protocols.
+func presenterOf(config Config, dial dialer, protocols ...string) *presenter {
+	shared := tlsConfig(config)
+	shared.NextProtos = protocols
 	// A session that is resumed presents no certificate: its connection
 	// would be bound by none, and by one that has been renewed since.
 	shared.SessionTicketsDisabled = true
 
-	return (&presenter{
+	return &presenter{
 		identity:  config.Identity,
 		authority: trust.Authority(config.Authority),
 		keys:      config.Certificates,
 		dial:      dial,
 		shared:    shared,
 		dated:     !config.Pin.set,
-	}).connect
+	}
 }
 
-func (p *presenter) connect(ctx context.Context, network, address string) (net.Conn, error) {
+func (p *presenter) connect(ctx context.Context, network, address string) (*tls.Conn, error) {
 	raw, err := p.dial(ctx, network, address)
 	if err != nil {
 		return nil, err
