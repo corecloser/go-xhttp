@@ -12,7 +12,12 @@ package retry_test
 //   - Options.Statuses, when it names any, are the statuses in place of
 //     those six, for the same requests and no other; the transport keeps
 //     its own copy of them;
-//   - any other request is sent once, unless no connection could be made;
+//   - any other request is sent once, unless no connection could be made,
+//     or it was answered 429, which is the server's word that it refused
+//     the request (RFC 6585, section 4: the client "has sent too many
+//     requests", and is told how long to wait "before making a new
+//     request"): it is sent again whatever its method, when 429 is among
+//     the statuses and its body can be read again;
 //   - a request whose body has no GetBody is sent once; a retry sends the
 //     whole body again;
 //   - nothing is sent again once the request's context is done, for a
@@ -327,23 +332,105 @@ func TestWhatComesBackIsTheLastAttempts(t *testing.T) {
 func TestARequestThatIsNotIdempotentIsSentOnce(t *testing.T) {
 	t.Parallel()
 
-	base := &scripted{script: failing(1, answer{status: http.StatusServiceUnavailable})}
+	for _, answered := range []int{
+		http.StatusRequestTimeout, http.StatusInternalServerError, http.StatusBadGateway,
+		http.StatusServiceUnavailable, http.StatusGatewayTimeout,
+	} {
+		base := &scripted{script: failing(1, answer{status: answered})}
 
-	status, err := send(t, base, quick(3), http.MethodPost, nil)
-	if err != nil || status != http.StatusServiceUnavailable || len(base.attempts()) != 1 {
-		t.Errorf(
-			"a POST answered 503: %d, %v after %d attempts; want the 503 after 1",
-			status,
-			err,
-			len(base.attempts()),
-		)
+		status, err := send(t, base, quick(3), http.MethodPost, nil)
+		if err != nil || status != answered || len(base.attempts()) != 1 {
+			t.Errorf("a POST answered %d: %d, %v after %d attempts; want the %d after 1",
+				answered, status, err, len(base.attempts()), answered)
+		}
 	}
 
-	base = &scripted{script: failing(1, answer{err: errFlaky})}
+	base := &scripted{script: failing(1, answer{err: errFlaky})}
 
 	//nolint:err113,errorlint // the error itself is the contract, not one that wraps it
-	if _, err = send(t, base, quick(3), http.MethodPost, nil); err != errFlaky || len(base.attempts()) != 1 {
+	if _, err := send(t, base, quick(3), http.MethodPost, nil); err != errFlaky || len(base.attempts()) != 1 {
 		t.Errorf("a POST that failed = %v after %d attempts; want its own error after 1", err, len(base.attempts()))
+	}
+}
+
+// TestARequestRefusedForBeingTooManyIsSentAgain: a 429 is sent again
+// whatever the method, after the wait it asks for, as a request the server
+// did not act on; not when the protocol's statuses leave 429 out, nor when
+// the body cannot be read again.
+func TestARequestRefusedForBeingTooManyIsSentAgain(t *testing.T) {
+	t.Parallel()
+
+	refusal := answer{status: http.StatusTooManyRequests}
+
+	for _, method := range []string{http.MethodPost, http.MethodPatch, "PROPFIND", http.MethodGet, http.MethodDelete} {
+		base := &scripted{script: failing(2, refusal)}
+
+		status, err := send(t, base, quick(3), method, nil)
+		if err != nil || status != http.StatusOK || len(base.attempts()) != 3 {
+			t.Errorf("a %s answered 429 twice: %d, %v after %d attempts; want 200 after 3",
+				method, status, err, len(base.attempts()))
+		}
+	}
+
+	base := &scripted{script: failing(5, refusal)}
+
+	status, err := send(t, base, quick(3), http.MethodPost, nil)
+	if err != nil || status != http.StatusTooManyRequests || len(base.attempts()) != 4 {
+		t.Errorf("a POST answered 429 every time: %d, %v after %d attempts; want the 429 after 4",
+			status, err, len(base.attempts()))
+	}
+
+	base = &scripted{script: failing(1, refusal)}
+	without := quick(3)
+	without.Statuses = []int{http.StatusServiceUnavailable}
+
+	status, err = send(t, base, without, http.MethodPost, nil)
+	if err != nil || status != http.StatusTooManyRequests || len(base.attempts()) != 1 {
+		t.Errorf("a POST answered 429, which the statuses leave out: %d, %v after %d attempts; want the 429 after 1",
+			status, err, len(base.attempts()))
+	}
+
+	base = &scripted{script: failing(1, refusal)}
+
+	status, err = send(t, base, quick(3), http.MethodPost, func(req *http.Request) {
+		req.Body = io.NopCloser(strings.NewReader("content"))
+	})
+	if err != nil || status != http.StatusTooManyRequests || len(base.attempts()) != 1 {
+		t.Errorf("a POST of a stream answered 429: %d, %v after %d attempts; want the 429 after 1",
+			status, err, len(base.attempts()))
+	}
+
+	base = &scripted{script: failing(2, refusal)}
+
+	status, err = send(t, base, quick(3), http.MethodPost, func(req *http.Request) {
+		req.Body = io.NopCloser(strings.NewReader("content"))
+		req.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("content")), nil }
+	})
+	if err != nil || status != http.StatusOK || len(base.attempts()) != 3 {
+		t.Fatalf("a POST with a GetBody answered 429 twice: %d, %v after %d attempts; want 200 after 3",
+			status, err, len(base.attempts()))
+	}
+
+	for index, sent := range base.attempts() {
+		if sent.body != "content" {
+			t.Errorf("attempt %d of the POST was sent the body %q, want it whole", index+1, sent.body)
+		}
+	}
+
+	const slack = 50 * time.Millisecond
+
+	patient := quick(1)
+	patient.MaxRetryAfter = time.Second
+
+	base = &scripted{script: []answer{{status: http.StatusTooManyRequests, header: http.Header{"Retry-After": {"1"}}}}}
+
+	if status, err = send(t, base, patient, http.MethodPost, nil); err != nil || status != http.StatusOK {
+		t.Fatalf("a POST answered 429 with Retry-After 1: %d, %v; want 200", status, err)
+	}
+
+	if sent := base.attempts(); len(sent) != 2 || sent[1].at.Sub(sent[0].at) < time.Second-slack {
+		t.Errorf("a POST answered 429 with Retry-After 1 was sent again %v later, want a second",
+			sent[len(sent)-1].at.Sub(sent[0].at))
 	}
 }
 

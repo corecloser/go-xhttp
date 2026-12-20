@@ -140,12 +140,14 @@ func seq(first, last int) []int {
 }
 
 // TestAStatusNamedMakesNoRequestSafe: a status of Options.Statuses sends
-// again the requests that are safe to send twice, and no other.
+// again the requests that are safe to send twice, and no other. But 429,
+// which is no answer to its request
+// (TestARequestRefusedForBeingTooManyIsSentAgain).
 func TestAStatusNamedMakesNoRequestSafe(t *testing.T) {
 	t.Parallel()
 
 	options := quick(1)
-	options.Statuses = []int{http.StatusTooManyRequests}
+	options.Statuses = []int{http.StatusServiceUnavailable}
 
 	key := func(req *http.Request) { req.Header["Idempotency-Key"] = nil }
 
@@ -161,12 +163,12 @@ func TestAStatusNamedMakesNoRequestSafe(t *testing.T) {
 			req.Body = io.NopCloser(strings.NewReader("a stream"))
 		}, 1},
 	} {
-		base := &scripted{script: failing(1, answer{status: http.StatusTooManyRequests})}
+		base := &scripted{script: failing(1, answer{status: http.StatusServiceUnavailable})}
 
 		_, _ = send(t, base, options, http.MethodPost, request.edit)
 
 		if sent := len(base.attempts()); sent != request.attempts {
-			t.Errorf("%s answered 429: %d attempts, want %d", name, sent, request.attempts)
+			t.Errorf("%s answered 503: %d attempts, want %d", name, sent, request.attempts)
 		}
 	}
 }

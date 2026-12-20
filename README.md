@@ -250,6 +250,12 @@ jittered backoff up to `Options.MaxBackoff`, obeys `Retry-After` up to
 the last attempt's response whatever its status: the status is the caller's
 to read, as with any `http.RoundTripper`.
 
+A 429 is taken for a request the server did not act on, so any request is
+sent again after one, a POST included. That is how servers that limit a rate
+use the status, and not something RFC 6585 promises: a caller whose server
+may act on a request and still answer 429 names `Options.Statuses` without
+429, and no request is then sent again for one, a GET neither.
+
 A protocol that names the statuses worth another attempt gives them in
 `Options.Statuses`, in place of those six, and marks a POST that may be sent
 twice with an `Idempotency-Key` of no value, which puts no header on the
