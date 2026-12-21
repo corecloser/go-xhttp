@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-
-	"go.farcloser.world/xhttp/internal/trust"
 )
 
 // Dialer makes the TLS connections of a protocol that is not HTTP, under
@@ -36,17 +34,7 @@ func NewDialer(config Config) *Dialer {
 			"Config.Proxy, Config.Cleartext, Config.UserAgent and Config.StallTimeout must be unset")
 	}
 
-	if config.Pin.set && config.Roots != nil {
-		panic("xhttp: a Dialer with a Pin consults no roots: Config.Roots must be unset")
-	}
-
-	if trust.Authority(config.Authority).Set() && (config.Roots != nil || config.Pin.set) {
-		panic("xhttp: a Dialer with an Authority trusts by nothing else: Config.Roots and Config.Pin must be unset")
-	}
-
-	if config.TLS == Obsolete && !config.Pin.set {
-		panic("xhttp: the Obsolete level is for a pinned server and no other: Config.Pin must be set")
-	}
+	known(config, "a Dialer")
 
 	dial := (&net.Dialer{Timeout: dialTimeout, KeepAlive: dialKeepAlive}).DialContext
 
