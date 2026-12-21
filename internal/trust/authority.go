@@ -78,17 +78,9 @@ func (a Authority) Verify(presented []*x509.Certificate, peer Peer, mismatch err
 		return fmt.Errorf("%w: the authority has no roots", mismatch)
 	}
 
-	leaf, between := presented[0], x509.NewCertPool()
+	leaf := presented[0]
 
-	for _, certificate := range presented[1:] {
-		between.AddCert(certificate)
-	}
-
-	chains, err := leaf.Verify(x509.VerifyOptions{
-		Roots:         roots,
-		Intermediates: between,
-		KeyUsages:     []x509.ExtKeyUsage{peer.usage()},
-	})
+	chains, err := vouched(presented, roots, peer)
 	if err != nil {
 		return fmt.Errorf("%w: %w", mismatch, err)
 	}

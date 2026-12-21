@@ -15,7 +15,8 @@ import (
 type dialer = func(ctx context.Context, network, address string) (net.Conn, error)
 
 // presenter makes the TLS connections of a transport that has an Identity
-// or an Authority, each under a tls.Config of its own.
+// or an Authority, or whose servers are Unnamed, each under a tls.Config of
+// its own.
 //
 // net/http would make them from one tls.Config, whose GetClientCertificate
 // and VerifyConnection are not told which connection they are asked for,
@@ -24,6 +25,8 @@ type dialer = func(ctx context.Context, network, address string) (net.Conn, erro
 // both are made. What net/http does for a connection it makes itself is
 // done here for it: the name the server is held to, the protocols offered,
 // the ten seconds a handshake is given, and the trace of one that fails.
+// And what net/http does for every connection is left undone for a server
+// that is Unnamed: it is told no name.
 type presenter struct {
 	// Nil for a transport that presents nothing.
 	identity func() (*tls.Certificate, error)
@@ -37,10 +40,13 @@ type presenter struct {
 	// or the client's: a pinned server is known by its key, by a client
 	// whose clock may be wrong.
 	dated bool
+	// unnamed is set for servers known by the roots alone, which are told
+	// no name.
+	unnamed bool
 }
 
 // presenting is the Transport.DialTLSContext of a transport under config,
-// which has an Identity or an Authority.
+// which has an Identity or an Authority, or is Unnamed.
 func presenting(config Config, dial dialer) dialer {
 	// Offered by net/http on the tls.Config it is given, which this one is
 	// not.
@@ -73,6 +79,7 @@ func presenterOf(config Config, dial dialer, protocols ...string) *presenter {
 		dial:      dial,
 		shared:    shared,
 		dated:     !config.Pin.set,
+		unnamed:   config.Unnamed,
 	}
 }
 
@@ -84,7 +91,7 @@ func (p *presenter) connect(ctx context.Context, network, address string) (*tls.
 
 	conn, own := trust.Bound(raw), p.shared.Clone()
 
-	if host, _, split := net.SplitHostPort(address); split == nil {
+	if host, _, split := net.SplitHostPort(address); split == nil && !p.unnamed {
 		own.ServerName = host
 	}
 

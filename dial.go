@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-
-	"go.farcloser.world/xhttp/internal/trust"
 )
 
 // Dialer makes the TLS connections of a protocol that is not HTTP, under
@@ -22,31 +20,22 @@ type Dialer struct {
 
 // NewDialer returns a dialer under config: its TLS level, the level of its
 // keys, and the one way it knows a server, by the roots and its host name,
-// by a [Pin] or by an [Authority], with the certificate it presents of
-// itself when it has an Identity.
+// by the roots alone when it is Unnamed, by a [Pin] or by an [Authority],
+// with the certificate it presents of itself when it has an Identity.
 //
 // It panics as [NewTransport] does on a TLSLevel or a KeyLevel there is none
-// of, on a Pin with Roots, on an Authority with Roots or a Pin, and on
-// [Obsolete] without a Pin. It panics as well on what a Config says of
-// requests, of which a dialer sends none: a Proxy, Cleartext, a UserAgent or
-// a StallTimeout. A dialer takes no proxy, the environment's included.
+// of, on a Pin with Roots, on an Authority with Roots or a Pin, on Unnamed
+// without Roots, and on [Obsolete] without a Pin. It panics as well on what
+// a Config says of requests, of which a dialer sends none: a Proxy,
+// Cleartext, a UserAgent or a StallTimeout. A dialer takes no proxy, the
+// environment's included.
 func NewDialer(config Config) *Dialer {
 	if config.Proxy != nil || config.Cleartext || config.UserAgent != "" || config.StallTimeout != 0 {
 		panic("xhttp: a Dialer makes a TLS connection to the server itself and sends no request: " +
 			"Config.Proxy, Config.Cleartext, Config.UserAgent and Config.StallTimeout must be unset")
 	}
 
-	if config.Pin.set && config.Roots != nil {
-		panic("xhttp: a Dialer with a Pin consults no roots: Config.Roots must be unset")
-	}
-
-	if trust.Authority(config.Authority).Set() && (config.Roots != nil || config.Pin.set) {
-		panic("xhttp: a Dialer with an Authority trusts by nothing else: Config.Roots and Config.Pin must be unset")
-	}
-
-	if config.TLS == Obsolete && !config.Pin.set {
-		panic("xhttp: the Obsolete level is for a pinned server and no other: Config.Pin must be set")
-	}
+	known(config, "a Dialer")
 
 	dial := (&net.Dialer{Timeout: dialTimeout, KeepAlive: dialKeepAlive}).DialContext
 
@@ -57,8 +46,9 @@ func NewDialer(config Config) *Dialer {
 // no other, and returns the connection once the TLS handshake is done: the server is
 // the one the dialer's Config knows, by then, and nothing was sent it
 // before. The address is a host and a port, and the host is the name the
-// server is asked for and, under roots, held to: an address with no host,
-// which net takes for this machine, is refused, and nothing is dialed.
+// server is asked for and, under roots, held to; but under an Unnamed
+// Config, where it is neither. An address with no host, which net takes for
+// this machine, is refused, and nothing is dialed.
 //
 // The connection is a [*Conn], crypto/tls's and what this package adds to
 // its Read. It offers the server no protocol (ALPN). It is the caller's to

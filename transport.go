@@ -50,7 +50,8 @@ type transport struct {
 	cleartext bool
 	offline   bool
 	// presents is set for a transport that has an Identity or an Authority,
-	// whose TLS connections it makes itself (presenting).
+	// or whose servers are Unnamed: it makes its TLS connections itself
+	// (presenting).
 	presents bool
 }
 
@@ -59,41 +60,22 @@ type transport struct {
 // on a TLSLevel or a KeyLevel there is none of, and on what a Config cannot
 // say together:
 // a Pin with Roots, a Proxy or Cleartext; an Identity with a Proxy or
-// Cleartext; an Authority with Roots, a Pin, a Proxy or Cleartext; and on
-// [Obsolete] without a Pin.
+// Cleartext; an Authority with Roots, a Pin, a Proxy or Cleartext; Unnamed
+// without Roots, or with a Proxy or Cleartext; and on [Obsolete] without a
+// Pin.
 func NewTransport(config Config) http.RoundTripper {
-	// A Config that says both is the program's mistake: roots would not be
-	// consulted, a proxy is another server than the pinned one, and a
-	// cleartext connection has no certificate to hold to the pin.
-	if config.Pin.set && (config.Roots != nil || config.Proxy != nil || config.Cleartext) {
-		panic("xhttp: a transport with a Pin consults no roots, takes no proxy and sends nothing in cleartext: " +
-			"Config.Roots, Config.Proxy and Config.Cleartext must be unset")
+	known(config, "a transport")
+
+	// A proxy is another server than the pinned one, one over https would
+	// be held to the authority, taken for a server of the roots when those
+	// are Unnamed, and presented the certificate; and a cleartext
+	// connection has no certificate, and is presented none.
+	if direct(config) && (config.Proxy != nil || config.Cleartext) {
+		panic("xhttp: a transport with a Pin, an Authority or an Identity, or whose servers are Unnamed, " +
+			"takes no proxy and sends nothing in cleartext: Config.Proxy and Config.Cleartext must be unset")
 	}
 
-	// And so does one that says both of these: a proxy over https would be
-	// presented the certificate, and a cleartext connection presents none.
-	if config.Identity != nil && (config.Proxy != nil || config.Cleartext) {
-		panic("xhttp: a transport with an Identity takes no proxy and sends nothing in cleartext: " +
-			"Config.Proxy and Config.Cleartext must be unset")
-	}
-
-	// And an authority is all there is to trust a server by, as a pin is:
-	// roots of another kind or a pin beside it would not be consulted, an
-	// https proxy would be held to it, and a cleartext connection has no
-	// certificate.
-	if trust.Authority(config.Authority).Set() &&
-		(config.Roots != nil || config.Pin.set || config.Proxy != nil || config.Cleartext) {
-		panic("xhttp: a transport with an Authority trusts by nothing else, takes no proxy and sends nothing " +
-			"in cleartext: Config.Roots, Config.Pin, Config.Proxy and Config.Cleartext must be unset")
-	}
-
-	// An exchange with no forward secrecy is for the one server the program
-	// names by its certificate, never for whatever host a request is for.
-	if config.TLS == Obsolete && !config.Pin.set {
-		panic("xhttp: the Obsolete level is for a pinned server and no other: Config.Pin must be set")
-	}
-
-	presents := config.Identity != nil || trust.Authority(config.Authority).Set()
+	presents := config.Identity != nil || trust.Authority(config.Authority).Set() || config.Unnamed
 
 	stall := config.StallTimeout
 	if stall == 0 {
@@ -139,16 +121,51 @@ func NewTransport(config Config) http.RoundTripper {
 	}
 }
 
+// known panics on what a Config cannot say together of how a server is
+// known, which is the program's mistake whatever is made from it: made
+// names that, "a transport" or "a Dialer".
+func known(config Config, made string) {
+	// A pin is what a server is trusted by, in place of any roots.
+	if config.Pin.set && config.Roots != nil {
+		panic("xhttp: " + made + " with a Pin consults no roots: Config.Roots must be unset")
+	}
+
+	// And so is an authority: roots of another kind or a pin beside it
+	// would not be consulted.
+	if trust.Authority(config.Authority).Set() && (config.Roots != nil || config.Pin.set) {
+		panic("xhttp: " + made + " with an Authority trusts by nothing else: " +
+			"Config.Roots and Config.Pin must be unset")
+	}
+
+	// Roots are all that servers which are Unnamed are known by, and the
+	// system's vouch for every server there is. A Pin and an Authority are
+	// refused above, with the Roots this cannot be without.
+	if config.Unnamed && config.Roots == nil {
+		panic("xhttp: " + made + " whose servers are Unnamed knows them by Config.Roots alone, with no Pin " +
+			"and no Authority, and never by the system's roots: Config.Roots must be set")
+	}
+
+	// An exchange with no forward secrecy is for the one server the program
+	// names by its certificate, never for whatever host a request is for.
+	if config.TLS == Obsolete && !config.Pin.set {
+		panic("xhttp: the Obsolete level is for a pinned server and no other: Config.Pin must be set")
+	}
+}
+
+// direct reports a Config whose transport dials its servers and nothing
+// else: the one TLS configuration it has would hold an https proxy to the
+// server's pin or to the authority, take it for a server of roots whose
+// servers are Unnamed, and present it the Identity.
+func direct(config Config) bool {
+	return config.Pin.set || config.Identity != nil || trust.Authority(config.Authority).Set() || config.Unnamed
+}
+
 // proxyOf picks a request's proxy as config says, and refuses one that is
 // given credentials to send in cleartext over a network: net/http sends
 // those of an http proxy as a header, and those of a SOCKS5 proxy as they
 // are.
 func proxyOf(config Config) func(*http.Request) (*url.URL, error) {
-	// A pinned transport dials its server and nothing else: the one TLS
-	// configuration it has would hold an https proxy to the server's pin.
-	// One with an Identity would present it to an https proxy, and one with
-	// an Authority would hold the proxy to it.
-	if config.Pin.set || config.Identity != nil || trust.Authority(config.Authority).Set() {
+	if direct(config) {
 		return nil
 	}
 
@@ -207,6 +224,16 @@ func tlsConfig(config Config) *tls.Config {
 
 			// Known by its key and by no chain: the key is all there is.
 			return trust.Held(int(config.Certificates), [][]*x509.Certificate{state.PeerCertificates[:1]}, ErrWeakKey)
+		}
+	}
+
+	if config.Unnamed {
+		// The roots are what verifies, in place of crypto/tls, which holds a
+		// server to a name or to nothing: it calls VerifyConnection whatever
+		// this is set to.
+		made.InsecureSkipVerify = true // #nosec G402 -- VerifyConnection holds every handshake to the roots
+		made.VerifyConnection = func(state tls.ConnectionState) error {
+			return trust.Unnamed(state.PeerCertificates, config.Roots, int(config.Certificates), ErrWeakKey)
 		}
 	}
 
