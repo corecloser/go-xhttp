@@ -5,7 +5,8 @@
 //	client.Transport = retry.NewTransport(client.Transport, retry.Options{Retries: 3})
 //
 // A transport from NewTransport keeps nothing between two requests and is
-// safe for concurrent use, as the http.RoundTripper under it must be.
+// safe for concurrent use, as the http.RoundTripper under it must be, and
+// an [Options.Limited] given to it, which every request's goroutine calls.
 //
 // # What is sent again
 //
@@ -45,6 +46,17 @@
 // what may help, and never what is safe: a request that may not be sent
 // twice is sent once, whatever its answer, but for a 429, taken for a
 // request the server did not act on.
+//
+// A server that turns a request away for a rate in a way of its own, with
+// a status that is an answer from any other server or a wait that is not a
+// Retry-After, is told by [Options.Limited]: a function that says of an
+// answer whether it is such a refusal, and how long the server asks to be
+// left. It is asked of each answer a request could be sent again for, and
+// one it reports is sent again for as a 429 is, whatever its status and its
+// method: the caller that gives the function vouches that the server did
+// not act on a request it answers so.
+//
+//	options := retry.Options{Retries: 3, MaxRetryAfter: time.Minute, Limited: limited}
 //
 // The same section of RFC 9110 ends: "A client SHOULD NOT automatically retry
 // a failed automatic retry." With [Options.Retries] above one this package
@@ -96,8 +108,10 @@
 // longer: the wait is what it asks and up to a quarter more, at random and
 // for the same reason, and [Options.MaxRetryAfter] at most. A server that
 // asks for more than MaxRetryAfter is not asked again, and its response
-// comes back. A wait that would not end before the context's deadline is not
-// begun: a retry sent as its deadline falls is answered by the deadline.
+// comes back. The wait [Options.Limited] says counts as a Retry-After
+// does, the longer of the two when an answer has both. A wait that would
+// not end before the context's deadline is not begun: a retry sent as its
+// deadline falls is answered by the deadline.
 //
 // MaxRetryAfter is MaxBackoff unless it is named. The two are not one bound:
 // the backoff is the client's guess, and Retry-After is the server's word.

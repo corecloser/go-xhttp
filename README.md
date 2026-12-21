@@ -316,6 +316,17 @@ use the status, and not something RFC 6585 promises: a caller whose server
 may act on a request and still answer 429 names `Options.Statuses` without
 429, and no request is then sent again for one, a GET neither.
 
+A server that turns a request away for a rate in its own way, with a 403 or
+with a wait that is not a `Retry-After`, is told by `Options.Limited`: a
+function that says of a response whether it is such a refusal, and how long
+the server asks to be left. A request so answered is sent again as after a
+429, whatever its status and its method, once that wait has passed, and not
+at all when the wait is longer than `Options.MaxRetryAfter`:
+
+```go
+options := retry.Options{Retries: 3, MaxRetryAfter: time.Minute, Limited: limited}
+```
+
 A protocol that names the statuses worth another attempt gives them in
 `Options.Statuses`, in place of those six, and marks a POST that may be sent
 twice with an `Idempotency-Key` of no value, which puts no header on the
