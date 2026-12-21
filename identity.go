@@ -3,6 +3,7 @@ package xhttp
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -125,18 +126,48 @@ func (p *presenter) connect(ctx context.Context, network, address string) (*tls.
 
 	secured := tls.Client(conn, own)
 
-	within, cancel := context.WithTimeout(ctx, tlsHandshakeTimeout)
+	within, cancel := context.WithTimeoutCause(ctx, tlsHandshakeTimeout, errHandshakeTimeout)
 	defer cancel()
 
 	if err = secured.HandshakeContext(within); err != nil {
 		_ = raw.Close()
 
+		err = overdue(within, err)
+
 		failed(ctx, err)
 
-		return nil, err //nolint:wrapcheck // crypto/tls's error, or this package's own
+		return nil, err
 	}
 
 	return secured, nil
+}
+
+// handshakeTimeoutError is the error of a TLS handshake that did not end
+// in the time this package gives one: a timeout, as net/http's own is for
+// the handshakes it makes, and no error of a context.
+type handshakeTimeoutError struct{}
+
+func (handshakeTimeoutError) Error() string {
+	return "the TLS handshake did not end in the " + tlsHandshakeTimeout.String() + " one is given"
+}
+
+func (handshakeTimeoutError) Timeout() bool { return true }
+
+func (handshakeTimeoutError) Temporary() bool { return true }
+
+var errHandshakeTimeout error = handshakeTimeoutError{}
+
+// overdue is err, of a handshake made under within, or the handshake's own
+// timeout when that is what ended it. crypto/tls gives a handshake its
+// context cut short the context's error, a deadline the caller would read
+// as its own: within ends for that cause only when the caller's context
+// has not ended first.
+func overdue(within context.Context, err error) error {
+	if errors.Is(err, context.DeadlineExceeded) && errors.Is(context.Cause(within), errHandshakeTimeout) {
+		return errHandshakeTimeout
+	}
+
+	return err
 }
 
 // failed tells the trace of ctx of a handshake that ended in err. net/http

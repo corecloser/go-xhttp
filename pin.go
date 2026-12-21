@@ -138,11 +138,13 @@ func UnverifiedFingerprint(ctx context.Context, server string) (string, error) {
 	offer := &tls.Config{InsecureSkipVerify: true, ServerName: parsed.name, NextProtos: []string{"h2", "http/1.1"}}
 	trust.Level(offer, int(Obsolete))
 
-	within, cancel := context.WithTimeout(ctx, tlsHandshakeTimeout)
+	within, cancel := context.WithTimeoutCause(ctx, tlsHandshakeTimeout, errHandshakeTimeout)
 	defer cancel()
 
 	secured := tls.Client(raw, offer)
 	if err = secured.HandshakeContext(within); err != nil {
+		err = overdue(within, err)
+
 		// A handshake cut short by its context refused nothing.
 		if within.Err() == nil && !ofTheNetwork(err) {
 			err = fmt.Errorf("%w: %w", ErrHandshakeRefused, err)
