@@ -22,7 +22,7 @@ client.Transport = retry.NewTransport(client.Transport, retry.Options{Retries: 3
 |---|---|---|
 | Scheme | https only, `ErrCleartext` otherwise | `Config.Cleartext` |
 | Proxy | the environment's; credentials for it over https only, or to a loopback address (`127.0.0.1`, `[::1]`; not the name `localhost`), `ErrCleartext` otherwise | `Config.Proxy`, `Config.Cleartext` |
-| Trust | the system's roots | `Config.Roots`; or `Config.Pin`, one server by its certificate's fingerprint or by its public key, and no other host, `ErrPinMismatch` otherwise; or `Config.Authority`, the servers of an authority of your own by the URI in their certificates, `ErrAuthorityMismatch` otherwise |
+| Trust | the system's roots | `Config.Roots`; or `Config.Pin`, one server by its certificate's fingerprint or by its public key, and no other host, `ErrPinMismatch` otherwise; or `Config.Authority`, the servers of an authority of your own by the URI in their certificates, `ErrAuthorityMismatch` otherwise; or `Config.Unnamed` with `Config.Roots`, the servers those roots vouch for and no host name |
 | TLS | `HybridP384`: TLS 1.3, and one key exchange, the curve P-384 with ML-KEM-1024 | `Config.TLS`, for the whole transport: `AnyHybrid`, the hybrids of ML-KEM-768 as well; `Classical`, P-384 or P-521 alone as well; `Legacy`, TLS as Go defaults it; `Obsolete`, under a `Config.Pin` only, the RSA key exchange of TLS 1.2 as well |
 | Certificate keys | `StrongestKeys`: ML-DSA-87 or the curve P-521 for every key of a chain, the root's included, each certificate under the root signed with ML-DSA-87 or with ECDSA and SHA-512; under a pin, for the server's own key; `ErrWeakKey` otherwise | `Config.Certificates`, for the whole transport: `LongKeys`, the curve P-384, RSA from 3072 bits and the smaller ML-DSA as well; `AnyKeys`, whatever Go verifies |
 | Silent server | a request the server stops taking for a minute, a response that has not begun a minute after the request was sent, or a read of its body that waits a minute for a byte, fails with `ErrStalled` | `Config.StallTimeout`, negative to wait for ever |
@@ -150,6 +150,32 @@ client := xhttp.NewClient(xhttp.Config{Authority: authority})
   when it ends fails with `ErrExpired`, and the next request makes a new
   connection.
 
+## Servers whose certificates name no host
+
+A maker signs the certificates of its devices under a root of its own, and
+names no host in them: a device is at whatever address its network gave it.
+`Config.Unnamed` makes `Config.Roots` all such a server is known by:
+
+```go
+client := xhttp.NewClient(xhttp.Config{Roots: makers, Unnamed: true})
+```
+
+- A server is reached when its certificate chains to `Roots`, through what
+  it presents with it, is within its dates and is one for authenticating a
+  server: whatever names it bears, and whatever host the request is for.
+  It is told no name (SNI).
+- Any server the roots vouch for answers for every host, so the roots are
+  to vouch for those servers and for nothing else. `NewTransport` panics on
+  `Unnamed` without `Roots`, which would be the system's.
+- Any other server fails the handshake as it does under roots, with
+  crypto/tls's error and x509's in its chain; one whose keys the level does
+  not take, with `ErrWeakKey`.
+- Such a transport takes no proxy, the environment's included, sends
+  nothing in cleartext, and has no `Pin` and no `Authority`. It goes with
+  `Config.Identity`, and a `Dialer` is made from it as from any `Config`.
+- Where the program can have the certificate of the one device it talks to,
+  a `Pin` knows that device, and no other of its maker's.
+
 ## A certificate of the client's own
 
 A server that asks its clients for a certificate is presented the one
@@ -196,8 +222,9 @@ conn, err := dialer.DialContext(ctx, "tcp", "device.test:8883")
   is given `conn.(*xhttp.Conn).Conn`. No protocol is offered the server
   (ALPN).
 - The server is known as a transport knows it: under `Config.Roots` or the
-  system's by the host of the address, by `Config.Pin`, or by
-  `Config.Authority`. A dialer with a `Pin` dials no other address.
+  system's by the host of the address, or by the roots alone when it is
+  `Config.Unnamed`, by `Config.Pin`, or by `Config.Authority`. A dialer with
+  a `Pin` dials no other address.
 - The errors are a transport's. With TLS 1.3 a server refuses the client's
   certificate once the handshake is over for the client: it is then a read
   of the connection that fails with `ErrIdentityRefused`; a read of the

@@ -17,16 +17,29 @@ type Config struct {
 	TLS TLSLevel
 	// Certificates is the level of the keys a server is known by, on every
 	// connection the transport makes, to an https proxy included: under
-	// roots and under an Authority the keys of a chain that vouches for
-	// the server, the root's among them, and under a Pin the server's own
-	// key. A server whose keys it does not take fails the handshake with
-	// [ErrWeakKey]. Under roots the chains are those crypto/x509 found: all
-	// of them under Roots, and under the system's what the system's own
-	// verifier gives, which on macOS is one.
+	// roots, named or not, and under an Authority the keys of a chain that
+	// vouches for the server, the root's among them, and under a Pin the
+	// server's own key. A server whose keys it does not take fails the
+	// handshake with [ErrWeakKey]. Under roots the chains are those
+	// crypto/x509 found: all of them under Roots, and under the system's
+	// what the system's own verifier gives, which on macOS is one.
 	Certificates KeyLevel
 	// Roots is the certificate authorities trusted, each server by its host
-	// name; the system's when nil.
+	// name, unless Unnamed; the system's when nil.
 	Roots *x509.CertPool
+	// Unnamed makes Roots all a server is known by, for the servers of an
+	// authority whose certificates name no host, as a maker's devices have
+	// them: the transport completes a TLS handshake with a server whose
+	// certificate chains to Roots, is within its dates and is one for
+	// authenticating a server, whatever names it bears and whatever host
+	// the request is for, and tells the server no name (SNI). Roots is then
+	// to vouch for those servers and for nothing else: any server it
+	// vouches for answers for every host. Any other server fails the
+	// handshake as it does under roots, with crypto/tls's error. Such a
+	// transport takes no proxy, the environment's included, and
+	// NewTransport panics when Roots is nil, which is the system's, and
+	// when Pin, Authority, Proxy or Cleartext is set too.
+	Unnamed bool
 	// Pin, when it is not the zero Pin, makes the transport one server's:
 	// it trusts that server by the fingerprint of its certificate, or by
 	// its public key ([NewKeyPin]), in place of any authority, and fails a

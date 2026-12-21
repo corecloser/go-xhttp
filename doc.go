@@ -61,6 +61,13 @@
 // root, takes no proxy, and none of its connections outlives the server's
 // certificate.
 //
+// A transport whose servers are unnamed ([Config.Unnamed]) knows them by
+// [Config.Roots] alone: any server those roots vouch for, whatever its
+// certificate names and whatever host the request is for, and it tells the
+// server no name. That is for the servers of an authority whose
+// certificates name no host, as a maker's devices have them, under roots
+// that vouch for nothing else. It takes no proxy.
+//
 // A transport given an identity ([Config.Identity]) presents a certificate
 // of its own to a server that asks for one: the one the program has at each
 // handshake, so that a certificate renewed while the program runs is
@@ -75,8 +82,9 @@
 //
 // A protocol that is not HTTP and is spoken over TLS gets its connections
 // from a [Dialer], made by [NewDialer] from the same Config: the levels,
-// the way a server is known and the identity are a transport's, and the
-// connection is the caller's once the handshake is done.
+// the way a server is known, unnamed included, and the identity are a
+// transport's, and the connection is the caller's once the handshake is
+// done.
 //
 // A transport carries no request that a redirect leads to from https to
 // anything else, whatever client follows the redirect, and a client from
