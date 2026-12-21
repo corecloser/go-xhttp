@@ -33,7 +33,10 @@
 //     begun, and the read of a response body that gets no byte
 //     ([Config.StallTimeout]);
 //   - waits 30 seconds for a connection and 10 for the TLS handshake, and
-//     closes an HTTP/2 connection that answers no ping. The exchange as a
+//     closes an HTTP/2 connection that answers no ping. A handshake that
+//     runs out of its 10 seconds fails as a timeout, a net.Error that says
+//     so, and not as the error of the request's context, which has not
+//     ended. The exchange as a
 //     whole has no limit but the request's context: a response body whose
 //     end was not read before that ended is not read to it, and the read
 //     fails with the context's cause;
