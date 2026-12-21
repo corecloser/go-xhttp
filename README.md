@@ -337,6 +337,40 @@ A caller that only says the wait, in an error for one, reads it with
 `retry.After`: what the response's `Retry-After` asks for, in seconds or as
 a date, with no backoff and no bound.
 
+## A download that carries on
+
+`resume.NewTransport` wraps any `http.RoundTripper`, around the retries. When
+a read of a response's body fails before its end, a dropped connection or a
+server gone silent, it asks for the rest and the read goes on: the caller
+reads the content whole, or gets an error.
+
+```go
+import "go.farcloser.world/xhttp/resume"
+
+client := xhttp.NewClient(xhttp.Config{})
+transport := retry.NewTransport(client.Transport, retry.Options{Retries: 3})
+client.Transport = resume.NewTransport(transport, resume.Options{Retries: 5})
+```
+
+- It carries on the response to a GET, answered 200, that names its content
+  with a strong validator: an `ETag` that is not weak, or, with no `ETag`, a
+  `Last-Modified` at least a second before its `Date`. Every other response
+  is its base's, untouched.
+- It asks with `Range` from the byte it reached and `If-Range` on the
+  validator, and takes a 206 that starts at that byte. Any other answer ends
+  it with the error of the read that failed: the content changed, or the
+  server serves no range. Nothing is spliced, and nothing starts over.
+- The content has one length, the first answer's `Content-Length`, or the
+  one the first 206 names when that gave none. No byte is given past it, nor
+  past the range a 206 names, and a body that ends before it is a read that
+  failed, asked for again.
+- `Options.Retries` is how many requests for the rest one response gets, all
+  told, each after a wait that starts at `Options.Backoff` and doubles up to
+  `Options.MaxBackoff`.
+- A response net/http uncompressed is not carried on, and net/http asks for
+  gzip on its own: a caller that wants a compressible content carried on
+  asks with `Accept-Encoding: identity`.
+
 ## Limits
 
 A client asks a server no faster than it should, and for no more at once,
@@ -366,7 +400,8 @@ each server makes a transport for each.
 
 The package docs hold the whole contract: `go doc go.farcloser.world/xhttp`,
 `go doc go.farcloser.world/xhttp/limit`,
-`go doc go.farcloser.world/xhttp/listen` and
+`go doc go.farcloser.world/xhttp/listen`,
+`go doc go.farcloser.world/xhttp/resume` and
 `go doc go.farcloser.world/xhttp/retry`.
 
 ## Developing
