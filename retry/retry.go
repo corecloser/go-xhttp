@@ -44,6 +44,18 @@ type Options struct {
 	// 502, 503 and 504. With 429 among them a request answered 429 is
 	// sent again whatever its method; without it none is, a GET neither.
 	Statuses []int
+	// Limited, when there is one, is asked of each answer that could be
+	// sent again for, whatever its status: whether the server turned the
+	// request away for the rate of the requests, and how long it asks to
+	// be left, zero when it does not say. A server that says so in its
+	// own way is told by it: with a status that is none of Statuses, or
+	// a wait that is not a Retry-After. A request so answered is sent
+	// again whatever its status and its method, as after a 429, once that
+	// wait has passed, and not at all when it is longer than
+	// MaxRetryAfter. A transport calls it with the answer before anything
+	// is read of it, from the goroutine of each request: it is safe for
+	// concurrent use, and what it reads of the body it gives back.
+	Limited func(resp *http.Response) (wait time.Duration, limited bool)
 }
 
 // NewTransport returns a transport that carries each request through base,
@@ -93,7 +105,9 @@ func NewTransport(base http.RoundTripper, options Options) http.RoundTripper {
 // one that failed when resp is nil: the wait of the package doc, drawn anew
 // at each call. When resp asks, with Retry-After, for longer than
 // MaxRetryAfter, ok is false and there is no wait: a transport does not
-// send again then.
+// send again then. Limited, when there is one, is asked of resp, and its
+// wait counts as the Retry-After does: a Limited that reads the body is
+// given a resp whose body the caller has not read.
 //
 // It is for a caller that sends again in its own time, a queue emptied at
 // intervals for one, and owes a server the same waits. Whether there is
@@ -114,13 +128,21 @@ func (o Options) Delay(retry int, resp *http.Response) (wait time.Duration, ok b
 		))
 	}
 
-	return o.waits().before(retry, resp)
+	waits := o.waits()
+
+	var asked time.Duration
+
+	if resp != nil {
+		asked, _ = waits.asked(resp)
+	}
+
+	return waits.before(retry, asked)
 }
 
 // waits are the waits of Options whose own are not negative: what they name,
 // or the default.
 func (o Options) waits() waits {
-	made := waits{first: o.Backoff, longest: o.MaxBackoff, obeys: o.MaxRetryAfter}
+	made := waits{first: o.Backoff, longest: o.MaxBackoff, obeys: o.MaxRetryAfter, limited: o.Limited}
 
 	if made.first == 0 {
 		made.first = defaultBackoff
@@ -145,12 +167,14 @@ type transport struct {
 	statuses []int
 }
 
-// waits are the first and the longest wait of the backoff's, and the longest
-// Retry-After obeyed.
+// waits are the first and the longest wait of the backoff's, the longest
+// Retry-After obeyed, and what tells an answer that turns a request away
+// for a rate, if anything does.
 type waits struct {
 	first   time.Duration
 	longest time.Duration
 	obeys   time.Duration
+	limited func(resp *http.Response) (time.Duration, bool)
 }
 
 // RoundTrip implements http.RoundTripper.
@@ -233,25 +257,36 @@ func (t *transport) CloseIdleConnections() {
 // wait is how long to wait before sending req again after an attempt that
 // ended in resp or err, and whether to send it again at all.
 func (t *transport) wait(req *http.Request, resp *http.Response, err error, retry int) (time.Duration, bool) {
+	var asked time.Duration
+
 	switch {
 	// A context that is done already: the answer in hand, whatever it is.
 	case req.Context().Err() != nil:
 		return 0, false
 	case err != nil:
+		// An attempt that failed has no answer to read, whatever its base
+		// gave with the error: net/http's client drops such a response.
 		if permanent(err) || !idempotent(req) && !unsent(err) {
 			return 0, false
 		}
-
-		// An attempt that failed has no answer to read, whatever its base
-		// gave with the error: net/http's client drops such a response.
-		resp = nil
 	// No response and no error is a base that broke its contract: its
 	// answer goes back as it is.
-	case resp == nil || !slices.Contains(t.statuses, resp.StatusCode) || !idempotent(req) && !refused(resp):
+	case resp == nil:
 		return 0, false
+	default:
+		var limited bool
+
+		asked, limited = t.waits.asked(resp)
+
+		switch {
+		// Turned away for a rate: nothing was done with the request.
+		case limited:
+		case !slices.Contains(t.statuses, resp.StatusCode) || !idempotent(req) && !refused(resp):
+			return 0, false
+		}
 	}
 
-	wait, obeyed := t.waits.before(retry, resp)
+	wait, obeyed := t.waits.before(retry, asked)
 	if !obeyed {
 		return 0, false
 	}
@@ -266,18 +301,33 @@ func (t *transport) wait(req *http.Request, resp *http.Response, err error, retr
 	return wait, true
 }
 
-// before is the wait before the given retry, the first being 1, after an
-// attempt that resp answered, if one did: the longer of what resp asks for
-// and of the backoff. It is false when resp asks for longer than is obeyed.
-func (w waits) before(retry int, resp *http.Response) (time.Duration, bool) {
-	var asked time.Duration
+// asked is how long resp asks to be left, zero when it does not say, and
+// whether it turns the request away for a rate: its Retry-After, and what
+// Limited says of it when that is longer.
+func (w waits) asked(resp *http.Response) (time.Duration, bool) {
+	asked, _ := After(resp.Header)
 
-	if resp != nil {
-		// The longest Duration is After's word for more than a Duration
-		// holds, which is more than any bound, that one included.
-		if asked, _ = After(resp.Header); asked > w.obeys || asked == math.MaxInt64 {
-			return 0, false
-		}
+	if w.limited == nil {
+		return asked, false
+	}
+
+	wait, limited := w.limited(resp)
+	if !limited {
+		return asked, false
+	}
+
+	return max(asked, wait), true
+}
+
+// before is the wait before the given retry, the first being 1, after an
+// attempt whose answer asked to be left for asked, zero when none did: the
+// longer of that and of the backoff. It is false when asked is longer than
+// is obeyed.
+func (w waits) before(retry int, asked time.Duration) (time.Duration, bool) {
+	// The longest Duration is After's word for more than a Duration
+	// holds, which is more than any bound, that one included.
+	if asked > w.obeys || asked == math.MaxInt64 {
+		return 0, false
 	}
 
 	// What was asked, and up to a quarter more: the clients a server sent
