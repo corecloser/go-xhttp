@@ -35,7 +35,9 @@ A transport has one TLS level, for every connection it makes: a
 program that reaches hosts at two levels makes two transports. A TLS
 handshake that fails for another reason than the server's certificate or the
 network is `ErrHandshakeRefused`, the one sentinel to test before naming a
-weaker level for that server.
+weaker level for that server. One the connection ended, or time did, is
+`ErrHandshakeInterrupted`: the network's failure, or a server that hangs up
+without a word on an offer it has nothing of.
 
 The zero `Config` is for servers of your own. Its one key exchange, the
 curve P-384 with ML-KEM-1024, is the only one Go has whose two halves both

@@ -722,6 +722,64 @@ func TestALookupThatFailedIsTriedAgain(t *testing.T) {
 	}
 }
 
+// TestAHandshakeCutShortIsTriedAgain: a TLS handshake the connection ended
+// (xhttp.ErrHandshakeInterrupted, "a network that failed is in it, which
+// another attempt may pass") is no failure of those no attempt changes.
+func TestAHandshakeCutShortIsTriedAgain(t *testing.T) {
+	t.Parallel()
+
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	var connections atomic.Int32
+
+	// Takes the hello of each connection, and hangs up on it.
+	go func() {
+		for {
+			conn, refusal := listener.Accept()
+			if refusal != nil {
+				return
+			}
+
+			connections.Add(1)
+
+			go func() {
+				defer func() { _ = conn.Close() }()
+
+				_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+
+				header := make([]byte, 5)
+				if _, short := io.ReadFull(conn, header); short == nil {
+					_, _ = io.CopyN(io.Discard, conn, int64(header[3])<<8|int64(header[4]))
+				}
+			}()
+		}
+	}()
+
+	req, err := http.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"https://"+listener.Addr().String(),
+		http.NoBody,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := retry.NewTransport(xhttp.NewTransport(xhttp.Config{}), quick(2)).RoundTrip(req)
+	if err == nil {
+		_ = resp.Body.Close()
+	}
+
+	if !errors.Is(err, xhttp.ErrHandshakeInterrupted) || connections.Load() != 3 {
+		t.Errorf("%v after %d connections; want ErrHandshakeInterrupted after 3", err, connections.Load())
+	}
+}
+
 // TestADoneContextIsNotRetried: an attempt that ended under a context that
 // is done is the last, and its answer comes back; a deadline that leaves
 // room ends nothing; a wait the deadline would cut, or would end with, is

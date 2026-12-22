@@ -27,6 +27,17 @@ var (
 	// holds its key ends in it too, and not in [ErrPinMismatch].
 	// What a server says once the handshake is done is not in it.
 	ErrHandshakeRefused = errors.New("the TLS handshake failed")
+	// ErrHandshakeInterrupted is the error of a TLS handshake that did not
+	// end, when it is the connection that ended it, or time, and neither
+	// side's TLS: the connection was closed or reset in the middle of it,
+	// or it did not end in the ten seconds one is given. It says where a
+	// failure came, and not why. A network that failed is in it, which
+	// another attempt may pass. So is a server that hangs up, with no alert,
+	// on a hello that offers nothing it has: no attempt changes that, and a
+	// weaker [TLSLevel] may. What ended the handshake is in the chain, and a
+	// handshake out of its time is still a timeout. One the caller's own
+	// context ended is not in it, nor is a connection that was never made.
+	ErrHandshakeInterrupted = errors.New("the TLS handshake was cut short")
 	// ErrStalled is the error of a server that stayed silent for longer than
 	// [Config.StallTimeout]: it stopped taking the request, its response did
 	// not begin once the request was sent, or the response's body stopped

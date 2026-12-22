@@ -116,8 +116,8 @@ func NewPin(server, fingerprint string) (Pin, error) {
 // that it reads what a pinned transport is presented, of every server one
 // reaches but one: it has no certificate to present, and a server that asks
 // for the client's before it ends the handshake, as TLS 1.2 has it, is not
-// read. A handshake that fails is [ErrHandshakeRefused], as a transport's
-// is. ctx bounds the whole of it, within the 30 seconds a transport gives a
+// read. A handshake that fails is [ErrHandshakeRefused] or
+// [ErrHandshakeInterrupted], as a transport's is. ctx bounds the whole of it, within the 30 seconds a transport gives a
 // connection and the 10 it gives a handshake.
 func UnverifiedFingerprint(ctx context.Context, server string) (string, error) {
 	parsed, err := parseHost(server)
@@ -143,7 +143,7 @@ func UnverifiedFingerprint(ctx context.Context, server string) (string, error) {
 
 	secured := tls.Client(raw, offer)
 	if err = secured.HandshakeContext(within); err != nil {
-		err = overdue(within, err)
+		err = cutShort(overdue(within, err))
 
 		// A handshake cut short by its context refused nothing.
 		if within.Err() == nil && !ofTheNetwork(err) {

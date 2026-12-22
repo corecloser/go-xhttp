@@ -111,6 +111,12 @@
 //     whoever is on the path can end a handshake, and under a [Pin] this is
 //     also how a server ends that presents the pinned certificate and does
 //     not hold its key.
+//   - [ErrHandshakeInterrupted]: the TLS handshake did not end, and it is
+//     the connection that ended it, closed or reset, or the ten seconds a
+//     handshake is given. Ask again: a network that failed may pass. When
+//     it does not, the server may be one that hangs up, with no alert, on
+//     a hello that offers nothing it has, and a weaker [TLSLevel] may
+//     reach it.
 //   - [ErrStalled]: the server went silent, in the middle of the request,
 //     before its response, or in the middle of its body. What was read of a
 //     body is the caller's, and so is asking for the rest.

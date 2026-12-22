@@ -282,6 +282,8 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 	awaited, shaken := await(cancel, t.stall), &handshakes{}
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GetConn:          shaken.asked,
+		GotConn:          shaken.got,
 		TLSHandshakeDone: shaken.done,
 		WroteRequest:     awaited.sent,
 	})
@@ -388,6 +390,27 @@ func closeBody(req *http.Request) {
 type handshakes struct {
 	mu   sync.Mutex
 	last error
+	// carried is set once the request has a connection to travel on: what
+	// it fails with from there is no handshake's error, whatever handshake
+	// failed meanwhile for a connection it did not wait for.
+	carried bool
+}
+
+// asked is httptrace's GetConn: net/http asks for a connection each time it
+// sends the request, which may be more than once.
+func (h *handshakes) asked(string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.carried = false
+}
+
+// got is httptrace's GotConn.
+func (h *handshakes) got(httptrace.GotConnInfo) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	h.carried = true
 }
 
 // done is httptrace's TLSHandshakeDone.
@@ -399,8 +422,9 @@ func (h *handshakes) done(_ tls.ConnectionState, err error) {
 }
 
 // refused marks err when it is the failure of a handshake made for the
-// request, and neither the server's certificate nor the network is its
-// cause. A failure is told by where it happened and not by its type: of two
+// request: [ErrHandshakeInterrupted] when the network is its cause, and
+// [ErrHandshakeRefused] when neither that nor the server's certificate is.
+// A failure is told by where it happened and not by its type: of two
 // servers with no TLS 1.3, one says so with an alert, and the other answers
 // in TLS 1.2 and it is this side that ends the handshake, with an error that
 // has no type.
@@ -417,15 +441,74 @@ func (h *handshakes) refused(err error) error {
 		return fmt.Errorf("%w: %w", ErrIdentityRefused, err)
 	}
 
-	// The handshake's error itself, in err's chain: a connection net/http
-	// makes for a request may fail while the request travels on another,
-	// and ends in an error that is not the handshake's. No error has the
-	// nil of a handshake that worked in its chain.
-	if errors.Is(err, h.last) && !untrusted(h.last) && !ofTheNetwork(h.last) && !named(h.last) {
-		return fmt.Errorf("%w: %w", ErrHandshakeRefused, err)
+	// The handshake's error itself, in err's chain, of a request that had
+	// no connection: one net/http makes for a request may fail while the
+	// request travels on another, and an EOF is the same error of both. No
+	// error has the nil of a handshake that worked in its chain.
+	if h.carried || !errors.Is(err, h.last) || untrusted(h.last) || named(h.last) {
+		return err
 	}
 
-	return err
+	switch {
+	case !ofTheNetwork(h.last):
+		return fmt.Errorf("%w: %w", ErrHandshakeRefused, err)
+	// The error of a connection this package made is marked already.
+	case interrupted(h.last) && !errors.Is(err, ErrHandshakeInterrupted):
+		return &interruptedError{err}
+	default:
+		return err
+	}
+}
+
+// interruptedError is [ErrHandshakeInterrupted] around what cut the
+// handshake short. It is a type for what it answers of that error: net/url's
+// Error asks the error it holds whether it is a timeout by its methods, and
+// not through its chain, and a handshake out of its time is a timeout to a
+// client as it is to a transport.
+type interruptedError struct {
+	err error
+}
+
+func (e *interruptedError) Error() string {
+	return ErrHandshakeInterrupted.Error() + ": " + e.err.Error()
+}
+
+func (e *interruptedError) Unwrap() []error {
+	return []error{ErrHandshakeInterrupted, e.err}
+}
+
+func (e *interruptedError) Timeout() bool {
+	timed, found := errors.AsType[interface {
+		error
+		Timeout() bool
+	}](e.err)
+
+	return found && timed.Timeout()
+}
+
+func (e *interruptedError) Temporary() bool {
+	passing, found := errors.AsType[interface {
+		error
+		Temporary() bool
+	}](e.err)
+
+	return found && passing.Temporary()
+}
+
+// interrupted reports a handshake the network ended, and not its caller:
+// crypto/tls gives a handshake its context cut short that context's error,
+// and a deadline is a timeout by its type.
+func interrupted(err error) bool {
+	return ofTheNetwork(err) && !errors.Is(err, context.DeadlineExceeded)
+}
+
+// cutShort is err, of a handshake, marked when the network ended it.
+func cutShort(err error) error {
+	if !interrupted(err) {
+		return err
+	}
+
+	return &interruptedError{err}
 }
 
 // named reports a handshake's failure that has a sentinel of its own, and is

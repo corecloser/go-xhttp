@@ -75,7 +75,9 @@
 // (xhttp.ErrWeakKey); the request has no URL or no header map, which an
 // http.RoundTripper is owed. Every other error is taken for one that may
 // pass, one of the request's own making included: net/http gives those no
-// type to tell them by. So is a host that does not resolve: a machine that
+// type to tell them by. A TLS handshake the connection ended
+// (xhttp.ErrHandshakeInterrupted) is one: a network that failed ends in it,
+// and so does a server that refuses without a word. So is a host that does not resolve: a machine that
 // cannot reach its resolver for now can be told of any host that there is
 // no such host, in the words it is told so of one that does not exist.
 //

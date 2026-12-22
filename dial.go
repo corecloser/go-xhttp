@@ -63,7 +63,8 @@ func NewDialer(config Config) *Dialer {
 // The errors are a transport's: [ErrOffline] and, for an address that is
 // not the pinned server's, [ErrPinMismatch], before anything is dialed;
 // [ErrPinMismatch], [ErrAuthorityMismatch], [ErrWeakKey], [ErrIdentity],
-// [ErrIdentityRefused] and [ErrHandshakeRefused] of the handshake, and
+// [ErrIdentityRefused], [ErrHandshakeRefused] and [ErrHandshakeInterrupted]
+// of the handshake, and
 // crypto/tls's own for a server the roots do not vouch for. A server that
 // turns the client down for its certificate with TLS 1.3 says so once the
 // handshake is done for the client: it is then a read of the connection
