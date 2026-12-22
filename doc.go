@@ -97,8 +97,8 @@
 //
 // # Errors
 //
-// A fault the package itself raises wraps one of eleven sentinels, each
-// named for what a caller does on it:
+// A fault the package itself raises wraps one of its sentinels, each named
+// for what a caller does on it:
 //
 //   - [ErrOffline]: the transport was told to be offline. Nothing was dialed.
 //   - [ErrCleartext]: the request is not https, or its proxy's credentials
@@ -129,6 +129,12 @@
 //     of its key; nothing was sent over that connection. That
 //     something stands between is not always this error: see
 //     [ErrHandshakeRefused].
+//   - [ErrWeakKey]: the server is one the transport would trust, but for
+//     a key its [KeyLevel] does not take: its certificate's, or one of
+//     every chain that vouches for it. The error says which certificate.
+//     No retry changes that; the transport is made with the
+//     Config.Certificates that takes the key, or the server is given
+//     another. Nothing was sent over that connection.
 //   - [ErrAuthorityMismatch]: what a transport that has an [Authority] met
 //     is not a server of that authority: its certificate does not chain to
 //     the authority's roots of the moment, is out of its dates, or bears a
