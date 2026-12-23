@@ -461,8 +461,12 @@ func refused(resp *http.Response) bool {
 }
 
 // unsent reports an error that came before anything was sent: the connection
-// could not be made.
+// could not be made, or its TLS handshake was cut short.
 func unsent(err error) bool {
+	if errors.Is(err, xhttp.ErrHandshakeInterrupted) {
+		return true
+	}
+
 	// Every OpError of the chain: through a proxy the dial's error is
 	// inside another, whose Op is "proxyconnect".
 	for {

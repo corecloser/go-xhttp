@@ -507,6 +507,8 @@ func TestWhatCountsAsNoConnection(t *testing.T) {
 		"an error that is not net's":   {errFlaky, 1},
 		"a write":                      {&net.OpError{Op: "write", Net: "tcp", Err: errFlaky}, 1},
 		"a dial under a read":          {&net.OpError{Op: "read", Net: "tcp", Err: dial}, retries + 1},
+		"a handshake cut short":        {fmt.Errorf("%w: %w", xhttp.ErrHandshakeInterrupted, io.EOF), retries + 1},
+		"a handshake refused":          {fmt.Errorf("%w: %w", xhttp.ErrHandshakeRefused, io.EOF), 1},
 	} {
 		base := &scripted{script: failing(retries+1, answer{err: failure.err})}
 
@@ -724,9 +726,24 @@ func TestALookupThatFailedIsTriedAgain(t *testing.T) {
 
 // TestAHandshakeCutShortIsTriedAgain: a TLS handshake the connection ended
 // (xhttp.ErrHandshakeInterrupted, "a network that failed is in it, which
-// another attempt may pass") is no failure of those no attempt changes.
+// another attempt may pass") is no failure of those no attempt changes. Nor
+// was anything of the request sent: a POST is tried again as a GET is.
 func TestAHandshakeCutShortIsTriedAgain(t *testing.T) {
 	t.Parallel()
+
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		t.Run(method, func(t *testing.T) {
+			t.Parallel()
+
+			hungUpOn(t, method)
+		})
+	}
+}
+
+// hungUpOn sends a request to a server that hangs up on every hello, and
+// holds it to three connections.
+func hungUpOn(t *testing.T, method string) {
+	t.Helper()
 
 	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
@@ -762,9 +779,9 @@ func TestAHandshakeCutShortIsTriedAgain(t *testing.T) {
 
 	req, err := http.NewRequestWithContext(
 		t.Context(),
-		http.MethodGet,
+		method,
 		"https://"+listener.Addr().String(),
-		http.NoBody,
+		strings.NewReader("content"),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -777,6 +794,37 @@ func TestAHandshakeCutShortIsTriedAgain(t *testing.T) {
 
 	if !errors.Is(err, xhttp.ErrHandshakeInterrupted) || connections.Load() != 3 {
 		t.Errorf("%v after %d connections; want ErrHandshakeInterrupted after 3", err, connections.Load())
+	}
+}
+
+// TestAPostItsConnectionDroppedIsSentOnce: a POST that reached a server on
+// a connection, which then closed with no answer, may have been acted on.
+func TestAPostItsConnectionDroppedIsSentOnce(t *testing.T) {
+	t.Parallel()
+
+	var arrived atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		arrived.Add(1)
+
+		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+			_ = conn.Close()
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, server.URL, strings.NewReader("content"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := retry.NewTransport(xhttp.NewTransport(xhttp.Config{Cleartext: true}), quick(2)).RoundTrip(req)
+	if err == nil {
+		_ = resp.Body.Close()
+	}
+
+	if err == nil || errors.Is(err, xhttp.ErrHandshakeInterrupted) || arrived.Load() != 1 {
+		t.Errorf("%v after %d requests; want the connection's error after 1", err, arrived.Load())
 	}
 }
 

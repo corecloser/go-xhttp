@@ -15,7 +15,8 @@
 // GET, HEAD, OPTIONS, TRACE, PUT or DELETE, the idempotent methods of RFC 9110
 // section 9.2.2, or it carries an Idempotency-Key or X-Idempotency-Key header,
 // whatever its value, as net/http reads it. Any other request is sent again
-// only when nothing was done with it: when no connection could be made,
+// only when nothing was done with it: when no connection could be made, or
+// the TLS handshake of one was cut short ([xhttp.ErrHandshakeInterrupted]),
 // since nothing was sent, and when it was answered 429, a POST as any
 // other. RFC 6585 section 4 gives that status to a client that "has sent
 // too many requests", and does not say that the request was left undone:
