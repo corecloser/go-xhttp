@@ -97,8 +97,8 @@
 //
 // # Errors
 //
-// A fault the package itself raises wraps one of eleven sentinels, each
-// named for what a caller does on it:
+// A fault the package itself raises wraps one of its sentinels, each named
+// for what a caller does on it:
 //
 //   - [ErrOffline]: the transport was told to be offline. Nothing was dialed.
 //   - [ErrCleartext]: the request is not https, or its proxy's credentials
@@ -111,6 +111,12 @@
 //     whoever is on the path can end a handshake, and under a [Pin] this is
 //     also how a server ends that presents the pinned certificate and does
 //     not hold its key.
+//   - [ErrHandshakeInterrupted]: the TLS handshake did not end, and it is
+//     the connection that ended it, closed or reset, or the ten seconds a
+//     handshake is given. Ask again: a network that failed may pass. When
+//     it does not, the server may be one that hangs up, with no alert, on
+//     a hello that offers nothing it has, and a weaker [TLSLevel] may
+//     reach it.
 //   - [ErrStalled]: the server went silent, in the middle of the request,
 //     before its response, or in the middle of its body. What was read of a
 //     body is the caller's, and so is asking for the rest.
@@ -129,6 +135,12 @@
 //     of its key; nothing was sent over that connection. That
 //     something stands between is not always this error: see
 //     [ErrHandshakeRefused].
+//   - [ErrWeakKey]: the server is one the transport would trust, but for
+//     a key its [KeyLevel] does not take: its certificate's, or one of
+//     every chain that vouches for it. The error says which certificate.
+//     No retry changes that; the transport is made with the
+//     Config.Certificates that takes the key, or the server is given
+//     another. Nothing was sent over that connection.
 //   - [ErrAuthorityMismatch]: what a transport that has an [Authority] met
 //     is not a server of that authority: its certificate does not chain to
 //     the authority's roots of the moment, is out of its dates, or bears a

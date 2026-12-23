@@ -134,9 +134,11 @@ func (p *presenter) connect(ctx context.Context, network, address string) (*tls.
 
 		err = overdue(within, err)
 
+		// The trace is told what ended the handshake, as net/http tells it
+		// of the handshakes it makes: the mark is the returned error's.
 		failed(ctx, err)
 
-		return nil, err
+		return nil, cutShort(err)
 	}
 
 	return secured, nil

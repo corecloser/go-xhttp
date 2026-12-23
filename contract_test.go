@@ -16,7 +16,8 @@ package xhttp_test
 //     transport is made;
 //   - ErrHandshakeRefused is a handshake that failed for another reason than
 //     the server's certificate or the network: not a certificate that is not
-//     trusted, not a connection closed in the middle of the handshake, and
+//     trusted, not a connection closed in the middle of the handshake,
+//     which is ErrHandshakeInterrupted (handshake_interrupted_test.go), and
 //     not what a server says once the handshake is done;
 //   - Offline fails every request with ErrOffline, and nothing is dialed;
 //   - a request the posture refuses has its body closed, as RoundTrip must;
@@ -488,8 +489,8 @@ func TestAnUntrustedServerIsTheStandardLibrarysError(t *testing.T) {
 	}
 
 	for _, sentinel := range []error{
-		xhttp.ErrOffline, xhttp.ErrCleartext, xhttp.ErrHandshakeRefused, xhttp.ErrStalled, xhttp.ErrRedirect,
-		xhttp.ErrCredential, xhttp.ErrPin, xhttp.ErrPinMismatch,
+		xhttp.ErrOffline, xhttp.ErrCleartext, xhttp.ErrHandshakeRefused, xhttp.ErrHandshakeInterrupted,
+		xhttp.ErrStalled, xhttp.ErrRedirect, xhttp.ErrCredential, xhttp.ErrPin, xhttp.ErrPinMismatch,
 	} {
 		if errors.Is(err, sentinel) {
 			t.Errorf("a certificate verification error matches %v", sentinel)

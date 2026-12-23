@@ -5,7 +5,10 @@ package xhttp_test
 // Is the error a timeout?"): a handshake the server never answers ends
 // after its ten seconds in an error that is a timeout, that says it was
 // the TLS handshake, and that is not the error of the caller's context,
-// which has not ended. That holds of every connection: the ones net/http
+// which has not ended. It is ErrHandshakeInterrupted, whose doc has "a
+// handshake out of its time is still a timeout": to net/url's Error too,
+// which a client returns and which asks the error it holds by its methods
+// (net/url, Error.Timeout and Error.Temporary). That holds of every connection: the ones net/http
 // makes for a transport, the ones this package makes for a transport that
 // has an Identity, the ones of a Dialer, and the one UnverifiedFingerprint
 // reads a certificate over. A trace of the caller's is told the same
@@ -31,35 +34,7 @@ import (
 func TestAHandshakeOutOfItsTimeIsNotTheCallersDeadline(t *testing.T) {
 	t.Parallel()
 
-	authority, _ := vouching(t)
-	certificate, _ := client(t, authority, tomorrow())
-	_, roots := rooted(t, nil)
-
-	for name, shake := range map[string]func(ctx context.Context, silent string) error{
-		"a transport": func(ctx context.Context, silent string) error {
-			_, err := get(ctx, t, xhttp.NewClient(xhttp.Config{}), "https://"+silent)
-
-			return err
-		},
-		"a transport that has an identity": func(ctx context.Context, silent string) error {
-			_, err := get(ctx, t, xhttp.NewClient(xhttp.Config{Identity: always(certificate)}), "https://"+silent)
-
-			return err
-		},
-		"a dialer": func(ctx context.Context, silent string) error {
-			conn, err := xhttp.NewDialer(xhttp.Config{Roots: roots}).DialContext(ctx, "tcp", silent)
-			if conn != nil {
-				_ = conn.Close()
-			}
-
-			return err
-		},
-		"a fingerprint": func(ctx context.Context, silent string) error {
-			_, err := xhttp.UnverifiedFingerprint(ctx, silent)
-
-			return err
-		},
-	} {
+	for name, shake := range shaking(t) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
@@ -111,6 +86,18 @@ func TestAHandshakeOutOfItsTimeIsNotTheCallersDeadline(t *testing.T) {
 
 			if errors.Is(err, xhttp.ErrHandshakeRefused) {
 				t.Errorf("%v is a refusal, of a server that refused nothing", err)
+			}
+
+			if !errors.Is(err, xhttp.ErrHandshakeInterrupted) {
+				t.Errorf("%v, want ErrHandshakeInterrupted", err)
+			}
+
+			passing, found := errors.AsType[interface {
+				error
+				Temporary() bool
+			}](err)
+			if !found || !passing.Temporary() {
+				t.Errorf("%v, want an error that is temporary, as net/http's own timeout of a handshake is", err)
 			}
 
 			lock.Lock()

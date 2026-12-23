@@ -12,7 +12,8 @@ package xhttp_test
 //   - nothing is dialed when it is offline, for an address that is not the
 //     pinned server's or that has no host, or over a network that is not TCP;
 //   - a handshake that fails with no name of its own is ErrHandshakeRefused,
-//     but one the network or the context ended;
+//     but one the network ended, which is ErrHandshakeInterrupted, and one
+//     the context ended;
 //   - a server that refuses the client's certificate is ErrIdentityRefused:
 //     of DialContext with TLS 1.2, of a read with TLS 1.3, which the
 //     *tls.Conn inside leaves as crypto/tls words it;
@@ -155,8 +156,8 @@ func presents(certificate tls.Certificate) *tls.Config {
 // sentinel reports whether err is one of the package's own.
 func sentinel(err error) bool {
 	for _, one := range []error{
-		xhttp.ErrOffline, xhttp.ErrHandshakeRefused, xhttp.ErrPinMismatch, xhttp.ErrAuthorityMismatch,
-		xhttp.ErrWeakKey, xhttp.ErrIdentity, xhttp.ErrIdentityRefused, xhttp.ErrExpired,
+		xhttp.ErrOffline, xhttp.ErrHandshakeRefused, xhttp.ErrHandshakeInterrupted, xhttp.ErrPinMismatch,
+		xhttp.ErrAuthorityMismatch, xhttp.ErrWeakKey, xhttp.ErrIdentity, xhttp.ErrIdentityRefused, xhttp.ErrExpired,
 	} {
 		if errors.Is(err, one) {
 			return true
@@ -420,8 +421,9 @@ func TestADialerDialsNothingItIsNotToReach(t *testing.T) {
 }
 
 // TestADialersHandshakeThatFailsIsNamed: ErrHandshakeRefused for a server
-// with nothing the level accepts and for one that speaks no TLS; not for a
-// connection that ended, nor for a context that did.
+// with nothing the level accepts and for one that speaks no TLS;
+// ErrHandshakeInterrupted for a connection that ended; neither for a
+// context that did.
 func TestADialersHandshakeThatFailsIsNamed(t *testing.T) {
 	t.Parallel()
 
@@ -448,7 +450,9 @@ func TestADialersHandshakeThatFailsIsNamed(t *testing.T) {
 		},
 		"a server that hangs up": {
 			address: answeringEachConnection(t, func(net.Conn) {}),
-			is:      func(err error) bool { return err != nil && !sentinel(err) },
+			is: func(err error) bool {
+				return errors.Is(err, xhttp.ErrHandshakeInterrupted) && !errors.Is(err, xhttp.ErrHandshakeRefused)
+			},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
