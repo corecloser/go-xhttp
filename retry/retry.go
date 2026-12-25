@@ -56,6 +56,14 @@ type Options struct {
 	// is read of it, from the goroutine of each request: it is safe for
 	// concurrent use, and what it reads of the body it gives back.
 	Limited func(resp *http.Response) (wait time.Duration, limited bool)
+	// Within is the time, counted from the start of a request's first
+	// attempt, in which it may be sent again: a wait that would not end
+	// before it has passed is not begun, and the answer in hand is the
+	// request's. It ends no attempt and no wait that has begun: the last
+	// attempt begins before it has passed, and a request takes less than
+	// Within and the time of that attempt. It is no bound on the body of
+	// the answer. Zero is no bound.
+	Within time.Duration
 }
 
 // NewTransport returns a transport that carries each request through base,
@@ -68,7 +76,8 @@ func NewTransport(base http.RoundTripper, options Options) http.RoundTripper {
 		panic("retry: NewTransport needs a transport to carry the attempts")
 	}
 
-	if options.Retries < 0 || options.Backoff < 0 || options.MaxBackoff < 0 || options.MaxRetryAfter < 0 {
+	if options.Retries < 0 || options.Backoff < 0 || options.MaxBackoff < 0 || options.MaxRetryAfter < 0 ||
+		options.Within < 0 {
 		panic(fmt.Sprintf("retry: NewTransport needs Options with no negative field, and was given %+v", options))
 	}
 
@@ -85,6 +94,7 @@ func NewTransport(base http.RoundTripper, options Options) http.RoundTripper {
 	made := &transport{
 		base:    base,
 		retries: options.Retries,
+		within:  options.Within,
 		waits:   options.waits(),
 		// A copy: the caller's slice is the caller's to write to.
 		statuses: slices.Clone(options.Statuses),
@@ -111,8 +121,8 @@ func NewTransport(base http.RoundTripper, options Options) http.RoundTripper {
 //
 // It is for a caller that sends again in its own time, a queue emptied at
 // intervals for one, and owes a server the same waits. Whether there is
-// anything to send again is that caller's to know: Retries, Statuses and
-// the status of resp have no part in the wait, and are not read.
+// anything to send again is that caller's to know: Retries, Statuses, Within
+// and the status of resp have no part in the wait, and are not read.
 //
 // Delay panics on a retry below 1, and on a negative Backoff, MaxBackoff or
 // MaxRetryAfter.
@@ -161,8 +171,11 @@ func (o Options) waits() waits {
 }
 
 type transport struct {
-	base     http.RoundTripper
-	retries  int
+	base    http.RoundTripper
+	retries int
+	// within is the time from the first attempt in which a wait may end,
+	// zero for no bound.
+	within   time.Duration
 	waits    waits
 	statuses []int
 }
@@ -186,10 +199,12 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return t.base.RoundTrip(req) //nolint:wrapcheck // the base's own error, unchanged
 	}
 
+	began := time.Now()
+
 	resp, err := t.base.RoundTrip(req)
 
 	for retry := 1; retry <= t.retries; retry++ {
-		wait, again := t.wait(req, resp, err, retry)
+		wait, again := t.wait(req, resp, err, retry, began)
 		if !again {
 			break
 		}
@@ -254,9 +269,16 @@ func (t *transport) CloseIdleConnections() {
 	}
 }
 
-// wait is how long to wait before sending req again after an attempt that
-// ended in resp or err, and whether to send it again at all.
-func (t *transport) wait(req *http.Request, resp *http.Response, err error, retry int) (time.Duration, bool) {
+// wait is how long to wait before sending req, whose first attempt began at
+// began, again after an attempt that ended in resp or err, and whether to
+// send it again at all.
+func (t *transport) wait(
+	req *http.Request,
+	resp *http.Response,
+	err error,
+	retry int,
+	began time.Time,
+) (time.Duration, bool) {
 	var asked time.Duration
 
 	switch {
@@ -295,6 +317,11 @@ func (t *transport) wait(req *http.Request, resp *http.Response, err error, retr
 	// ends as the deadline falls: the answer in hand is worth more than the
 	// deadline's error at the end of it.
 	if deadline, bounded := req.Context().Deadline(); bounded && time.Until(deadline) <= wait {
+		return 0, false
+	}
+
+	// Nor one that ends past the time the request is sent again in.
+	if t.within > 0 && t.within-time.Since(began) <= wait {
 		return 0, false
 	}
 

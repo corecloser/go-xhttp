@@ -909,17 +909,18 @@ func TestDelayIsNotObeyedPastMaxBackoff(t *testing.T) {
 	}
 }
 
-// TestDelayHasNoPartInWhetherToSendAgain: Retries and Statuses change no
-// wait, and a wait is given for a retry past Retries.
+// TestDelayHasNoPartInWhetherToSendAgain: Retries, Statuses and Within
+// change no wait, and a wait is given for a retry past Retries.
 func TestDelayHasNoPartInWhetherToSendAgain(t *testing.T) {
 	t.Parallel()
 
 	for name, options := range map[string]retry.Options{
-		"no Retries":           {Backoff: 8 * time.Second, MaxBackoff: time.Minute},
-		"one retry":            {Retries: 1, Backoff: 8 * time.Second, MaxBackoff: time.Minute},
-		"a status of its own":  {Backoff: 8 * time.Second, MaxBackoff: time.Minute, Statuses: []int{404}},
-		"the largest Retries":  {Retries: math.MaxInt, Backoff: 8 * time.Second, MaxBackoff: time.Minute},
-		"statuses and retries": {Retries: 3, Backoff: 8 * time.Second, MaxBackoff: time.Minute, Statuses: []int{429}},
+		"no Retries":            {Backoff: 8 * time.Second, MaxBackoff: time.Minute},
+		"one retry":             {Retries: 1, Backoff: 8 * time.Second, MaxBackoff: time.Minute},
+		"a status of its own":   {Backoff: 8 * time.Second, MaxBackoff: time.Minute, Statuses: []int{404}},
+		"the largest Retries":   {Retries: math.MaxInt, Backoff: 8 * time.Second, MaxBackoff: time.Minute},
+		"statuses and retries":  {Retries: 3, Backoff: 8 * time.Second, MaxBackoff: time.Minute, Statuses: []int{429}},
+		"a Within that is over": {Backoff: 8 * time.Second, MaxBackoff: time.Minute, Within: time.Nanosecond},
 	} {
 		drawn(
 			t,
@@ -980,6 +981,7 @@ func TestDelayRefusesWhatHasNoMeaning(t *testing.T) {
 		"a MaxRetryAfter under MaxBackoff": {retry.Options{MaxBackoff: time.Minute, MaxRetryAfter: time.Second}, 1},
 		// What NewTransport refuses and Delay does not read.
 		"a negative Retries":           {retry.Options{Retries: -1}, 1},
+		"a negative Within":            {retry.Options{Within: -1}, 1},
 		"a status no response has":     {retry.Options{Statuses: []int{99, 1000}}, 1},
 		"statuses at the edges of all": {retry.Options{Statuses: []int{100, 999}}, 1},
 	} {

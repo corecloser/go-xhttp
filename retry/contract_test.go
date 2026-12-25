@@ -68,7 +68,7 @@ package retry_test
 //     *url.Error included (net/url: "Error reports an error and the
 //     operation and URL that caused it");
 //   - the zero Options sends each request once; a nil base panics, and so
-//     does a negative Retries, Backoff, MaxBackoff or MaxRetryAfter, and a
+//     does a negative Retries, Backoff, MaxBackoff, MaxRetryAfter or Within, and a
 //     status that is not three digits (net/http, checkWriteHeaderCode: "we
 //     only enforce that it's three digits").
 
@@ -1219,6 +1219,8 @@ func TestNewTransportRefusesANegativeOption(t *testing.T) {
 		"a negative Backoff":        {Retries: 1, Backoff: -1},
 		"a negative MaxBackoff":     {Retries: 1, MaxBackoff: -1},
 		"a negative MaxRetryAfter":  {Retries: 1, MaxRetryAfter: -1},
+		"a negative Within":         {Retries: 1, Within: -1},
+		"the most negative Within":  {Retries: 1, Within: math.MinInt64},
 		"the most negative Retries": {Retries: math.MinInt},
 		"the most negative Backoff": {Backoff: math.MinInt64},
 		"the most negative MaxRetryAfter": {
@@ -1232,9 +1234,10 @@ func TestNewTransportRefusesANegativeOption(t *testing.T) {
 
 	for name, options := range map[string]retry.Options{
 		"zeros":                     {},
-		"a nanosecond of each wait": {Retries: 1, Backoff: 1, MaxBackoff: 1, MaxRetryAfter: 1},
+		"a nanosecond of each wait": {Retries: 1, Backoff: 1, MaxBackoff: 1, MaxRetryAfter: 1, Within: 1},
 		"the largest of each": {
 			Retries: math.MaxInt, Backoff: math.MaxInt64, MaxBackoff: math.MaxInt64, MaxRetryAfter: math.MaxInt64,
+			Within: math.MaxInt64,
 		},
 		"a MaxRetryAfter under MaxBackoff": {Retries: 1, MaxBackoff: time.Minute, MaxRetryAfter: time.Second},
 	} {

@@ -91,8 +91,9 @@
 // makes an error of a response; the status is the caller's to read, as with
 // any http.RoundTripper. That holds whenever a request is not sent again:
 // no retry is left, the server asks for too long a wait, the context is done
-// or its deadline falls no later than the wait would end, or the body cannot
-// be read again after all.
+// or its deadline falls no later than the wait would end, the time of
+// [Options.Within] would have passed by then, or the body cannot be read
+// again after all.
 //
 // One case is an error of this package's making. A response that is to be
 // retried is closed before the wait, and what the server had yet to send of
@@ -136,6 +137,25 @@
 // [After] is what a response asks for with Retry-After and nothing more, no
 // backoff and no bound: for a caller that reports the wait, in an error for
 // one, and leaves it to another to make.
+//
+// Retries bounds how often a request is sent again and MaxBackoff each
+// wait, and neither bounds how long the whole takes: an attempt lasts for as
+// long as the transport under this one lets it, and a server that takes a
+// request and goes silent holds each attempt for that long. [Options.Within]
+// is the time a request may be sent again in, counted from the start of its
+// first attempt: a wait that would not end before that time has passed is
+// not begun, and the answer in hand comes back. It is for retries meant for
+// the failure that passes in a moment, a 502 or a connection reset:
+//
+//	retry.Options{Retries: 4, Within: 30 * time.Second}
+//
+// With it a 502 answered at once has its four retries, and an attempt that
+// failed after a minute of silence is the last. Within ends nothing that
+// has begun, neither an attempt nor a wait: the last attempt begins before
+// the time has passed and lasts what its transport lets it, so a request
+// takes less than Within and the time of one attempt. Nor is it a bound on
+// the body of the answer, which the caller reads in its own time: a deadline
+// on the request's context is one, and cuts all three.
 //
 // A retry is a log/slog record at the debug level, with the method, the host
 // and the cause: the status, or the attempt's error. The package writes

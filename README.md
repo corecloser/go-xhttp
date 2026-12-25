@@ -341,6 +341,19 @@ client.Transport = retry.NewTransport(client.Transport, options)
 req.Header["Idempotency-Key"] = nil
 ```
 
+`Options.Retries` bounds how often a request is sent again, and nothing of
+how long an attempt lasts: a server that takes a request and goes silent
+holds each attempt until the transport gives up on it. `Options.Within` is
+the time a request may be sent again in, counted from the start of its first
+attempt. A wait that would not end before it has passed is not begun, and the
+answer in hand comes back. It ends no attempt, so a request takes less than
+`Within` and the time of its last attempt, and it is no bound on the
+response's body, which a deadline on the request's context would be:
+
+```go
+options := retry.Options{Retries: 4, Within: 30 * time.Second}
+```
+
 A caller that sends again in its own time, a queue emptied at intervals for
 one, asks `Options.Delay` for the wait a transport would make: the longer of
 the backoff before that retry and of what the response's `Retry-After` asks,
