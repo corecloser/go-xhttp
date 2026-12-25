@@ -69,12 +69,14 @@
 //
 // A failure no further attempt changes: the request's context is done; the
 // certificate is not trusted; xhttp refused the request (xhttp.ErrOffline,
-// xhttp.ErrCleartext), the server refused the TLS handshake
-// (xhttp.ErrHandshakeRefused), it is not the server a transport is pinned to
-// (xhttp.ErrPinMismatch) or not one of its authority (xhttp.ErrAuthorityMismatch),
-// or it is known by a key the transport's level does not take
-// (xhttp.ErrWeakKey); the request has no URL or no header map, which an
-// http.RoundTripper is owed. Every other error is taken for one that may
+// xhttp.ErrCleartext, and xhttp.ErrRedirect for a redirect that leaves
+// https), the server refused the TLS handshake (xhttp.ErrHandshakeRefused),
+// it is not the server a transport is pinned to (xhttp.ErrPinMismatch) or
+// not one of its authority (xhttp.ErrAuthorityMismatch), it is known by a
+// key the transport's level does not take (xhttp.ErrWeakKey), or it refused
+// the client's certificate (xhttp.ErrIdentityRefused); the request has no
+// URL or no header map, which an http.RoundTripper is owed. Every other
+// error is taken for one that may
 // pass, one of the request's own making included: net/http gives those no
 // type to tell them by. A TLS handshake the connection ended
 // (xhttp.ErrHandshakeInterrupted) is one: a network that failed ends in it,
