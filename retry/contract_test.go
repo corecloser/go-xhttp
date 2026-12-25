@@ -22,8 +22,8 @@ package retry_test
 //     whole body again;
 //   - nothing is sent again once the request's context is done, for a
 //     certificate that is not trusted, or for what xhttp refuses: ErrOffline,
-//     ErrCleartext, ErrHandshakeRefused, ErrPinMismatch, ErrAuthorityMismatch,
-//     ErrWeakKey;
+//     ErrCleartext, ErrRedirect, ErrHandshakeRefused, ErrPinMismatch,
+//     ErrAuthorityMismatch, ErrWeakKey, ErrIdentityRefused;
 //     nor a request with no URL or no header map (RoundTripper: "The
 //     Request's URL and Header fields must be initialized");
 //   - a lookup that failed is sent again, one that found no host included;
@@ -623,6 +623,20 @@ func TestWhatNoAttemptChangesIsNotRetried(t *testing.T) {
 
 	trusting := xhttp.Config{Roots: oldTLS.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs}
 
+	// A server that wants a certificate of the client's, and vouches for none.
+	demanding := httptest.NewUnstartedServer(http.NotFoundHandler())
+	demanding.TLS = &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		ClientAuth: tls.RequireAndVerifyClientCert,
+		ClientCAs:  x509.NewCertPool(),
+	}
+	demanding.StartTLS()
+	t.Cleanup(demanding.Close)
+
+	presenting := trusting
+	presenting.Certificates = xhttp.AnyKeys
+	presenting.Identity = func() (*tls.Certificate, error) { return &demanding.TLS.Certificates[0], nil }
+
 	// A pin of the untrusted server to a certificate it does not have.
 	pin, err := xhttp.NewPin(strings.TrimPrefix(untrusted.URL, "https://"), strings.Repeat("ab", sha256.Size))
 	if err != nil {
@@ -680,6 +694,11 @@ func TestWhatNoAttemptChangesIsNotRetried(t *testing.T) {
 			untrusted.URL,
 			func(err error) bool { return errors.Is(err, xhttp.ErrWeakKey) },
 		},
+		"a server that refuses the client's certificate": {
+			xhttp.NewTransport(presenting),
+			demanding.URL,
+			func(err error) bool { return errors.Is(err, xhttp.ErrIdentityRefused) },
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -700,6 +719,36 @@ func TestWhatNoAttemptChangesIsNotRetried(t *testing.T) {
 				t.Errorf("%v after %d attempts; want its own error after 1", err, base.count.Load())
 			}
 		})
+	}
+}
+
+// TestARedirectTheTransportRefusesIsNotRetried: under an http.Client, a
+// redirect that leaves https is one attempt after the request's own, and
+// ErrRedirect.
+func TestARedirectTheTransportRefusesIsNotRetried(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewTLSServer(http.RedirectHandler("http://server.test/", http.StatusFound))
+	t.Cleanup(server.Close)
+
+	base := &counting{base: xhttp.NewTransport(xhttp.Config{
+		Roots:        server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs,
+		Certificates: xhttp.AnyKeys,
+	})}
+	client := &http.Client{Transport: retry.NewTransport(base, quick(3))}
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := client.Do(req)
+	if resp != nil {
+		_ = resp.Body.Close()
+	}
+
+	if !errors.Is(err, xhttp.ErrRedirect) || base.count.Load() != 2 {
+		t.Errorf("%v after %d attempts; want ErrRedirect after 2, the request and its redirect", err, base.count.Load())
 	}
 }
 
