@@ -333,7 +333,8 @@ func (t *transport) CloseIdleConnections() {
 }
 
 // outgoing is req as it is sent: under ctx, with the transport's User-Agent
-// when it has none, and its body read through the wait for the server.
+// when it has none, without a Referer that names the address a redirect
+// came from, and its body read through the wait for the server.
 func (t *transport) outgoing(ctx context.Context, req *http.Request, awaited *awaiting) *http.Request {
 	// A RoundTripper leaves the caller's request as it is. Not Request.Clone:
 	// it copies Trailer, which a caller fills while the body is read.
@@ -356,12 +357,40 @@ func (t *transport) outgoing(ctx context.Context, req *http.Request, awaited *aw
 		}
 	}
 
-	if _, named := req.Header["User-Agent"]; t.userAgent != "" && !named {
+	_, named := req.Header["User-Agent"]
+	agent, told := t.userAgent != "" && !named, tellsWhereFrom(req)
+
+	if agent || told {
 		sent.Header = req.Header.Clone()
+	}
+
+	if agent {
 		sent.Header.Set("User-Agent", t.userAgent)
 	}
 
+	if told {
+		sent.Header.Del("Referer")
+	}
+
 	return sent
+}
+
+// tellsWhereFrom reports a request a redirect leads to whose Referer is the
+// address the redirect came from. net/http's client writes that one on its
+// own, the whole address with its path and query, for whatever host the
+// redirect picked. Nothing tells that one from a Referer a caller set to the
+// same address, so neither is sent; one of any other value is.
+func tellsWhereFrom(req *http.Request) bool {
+	via := req.Response
+	if via == nil || via.Request == nil || via.Request.URL == nil {
+		return false
+	}
+
+	// As net/http writes it: the address without its user and password.
+	from := *via.Request.URL
+	from.User = nil
+
+	return req.Header.Get("Referer") == from.String()
 }
 
 // downgraded reports a request a redirect leads to from https, that is not
