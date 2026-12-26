@@ -18,6 +18,7 @@ import (
 	"sync"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 
 	"go.farcloser.world/xhttp"
 )
@@ -27,6 +28,33 @@ var (
 	// ephemeral is the address a connection of a test left from.
 	ephemeral = regexp.MustCompile(`127\.0\.0\.1:\d+->`)
 )
+
+// arrivals is a server's handler that keeps how each request reached it.
+type arrivals struct {
+	mu   sync.Mutex
+	seen []string
+}
+
+func (a *arrivals) ServeHTTP(_ http.ResponseWriter, r *http.Request) {
+	content, err := io.ReadAll(r.Body)
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	a.seen = append(a.seen, fmt.Sprintf("HTTP/%d %s, length %d, encoding %v, expecting %q, body %q, %v",
+		r.ProtoMajor, r.Method, r.ContentLength, r.TransferEncoding, r.Header.Get("Expect"), content, err))
+}
+
+// since gives the requests that arrived since it was last asked.
+func (a *arrivals) since() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+
+	seen := a.seen
+	a.seen = nil
+
+	return seen
+}
 
 // TestARequestArrivesAsNetHTTPSendsIt: a request reaches the server through
 // this transport as it does through net/http's, whatever its body: its
@@ -48,20 +76,8 @@ func TestARequestArrivesAsNetHTTPSendsIt(t *testing.T) {
 	versions(t, func(t *testing.T, major int, serve func(http.Handler) (string, xhttp.Config)) {
 		t.Helper()
 
-		var (
-			mu   sync.Mutex
-			seen []string
-		)
-
-		address, config := serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-			content, err := io.ReadAll(r.Body)
-
-			mu.Lock()
-			defer mu.Unlock()
-
-			seen = append(seen, fmt.Sprintf("HTTP/%d %s, length %d, encoding %v, expecting %q, body %q, %v",
-				r.ProtoMajor, r.Method, r.ContentLength, r.TransferEncoding, r.Header.Get("Expect"), content, err))
-		}))
+		arrived := &arrivals{}
+		address, config := serve(arrived)
 
 		transports := []http.RoundTripper{
 			&http.Transport{
@@ -73,7 +89,11 @@ func TestARequestArrivesAsNetHTTPSendsIt(t *testing.T) {
 
 		for name, body := range bodies {
 			for _, method := range []string{http.MethodGet, http.MethodPut} {
-				seen = nil
+				// How this one is framed over HTTP/1 is a race net/http runs
+				// against a clock: TestAStreamWithNothingArrivesWithNoBody.
+				if major == 1 && method == http.MethodGet && name == "a stream with nothing" {
+					continue
+				}
 
 				for _, transport := range transports {
 					content, expecting := body()
@@ -99,14 +119,10 @@ func TestARequestArrivesAsNetHTTPSendsIt(t *testing.T) {
 					}
 				}
 
-				mu.Lock()
-
-				if len(seen) != 2 || seen[0] != seen[1] {
+				if seen := arrived.since(); len(seen) != 2 || seen[0] != seen[1] {
 					t.Errorf("%s, %s: the server saw, through net/http and through xhttp:\n%s", name, method,
 						strings.Join(seen, "\n"))
 				}
-
-				mu.Unlock()
 			}
 		}
 
@@ -114,6 +130,51 @@ func TestARequestArrivesAsNetHTTPSendsIt(t *testing.T) {
 			if closer, ok := transport.(interface{ CloseIdleConnections() }); ok {
 				closer.CloseIdleConnections()
 			}
+		}
+	})
+}
+
+// TestAStreamWithNothingArrivesWithNoBody: over HTTP/1, a stream that has
+// nothing, on a method that seldom has a body, reaches the server through
+// this transport as it does through net/http's: as a request with no body.
+//
+// net/http gives such a stream 200 ms to say that it is empty, and sends it
+// chunked when the answer is late, as it is on a machine with too much to
+// do. In a bubble that wait cannot end first: its clock moves only when
+// every goroutine waits on another, and the stream's reader does not.
+func TestAStreamWithNothingArrivesWithNoBody(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		arrived := &arrivals{}
+
+		server := httptest.NewServer(arrived)
+		defer server.Close()
+
+		for _, transport := range []http.RoundTripper{&http.Transport{}, xhttp.NewTransport(xhttp.Config{Cleartext: true})} {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, io.MultiReader())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			resp, err := transport.RoundTrip(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			_ = resp.Body.Close()
+
+			// The bubble ends when the connections' goroutines have.
+			if closer, ok := transport.(interface{ CloseIdleConnections() }); ok {
+				closer.CloseIdleConnections()
+			}
+		}
+
+		const none = `HTTP/1 GET, length 0, encoding [], expecting "", body "", <nil>`
+
+		if seen := arrived.since(); len(seen) != 2 || seen[0] != none || seen[1] != none {
+			t.Errorf("the server saw, through net/http and through xhttp:\n%s\nwant, of each:\n%s",
+				strings.Join(seen, "\n"), none)
 		}
 	})
 }
