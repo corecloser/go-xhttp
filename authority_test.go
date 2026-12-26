@@ -244,7 +244,7 @@ func held(t *testing.T) http.HandlerFunc {
 }
 
 // expired checks that an exchange begun at started, on a connection one of
-// whose certificates was two seconds from its end, ended in err for that.
+// whose certificates was four seconds from its end, ended in err for that.
 func expired(t *testing.T, started time.Time, err error) {
 	t.Helper()
 
@@ -254,7 +254,7 @@ func expired(t *testing.T, started time.Time, err error) {
 	}
 
 	if took := time.Since(started); took > 10*time.Second {
-		t.Errorf("the request ended %v after it began, with a certificate two seconds from its end", took)
+		t.Errorf("the request ended %v after it began, with a certificate four seconds from its end", took)
 	}
 }
 
@@ -735,8 +735,9 @@ func TestAConnectionEndsWithTheServersCertificate(t *testing.T) {
 	eachVersion(t, func(t *testing.T, major int) {
 		t.Helper()
 
-		brief := issued(t, authority, func(template *x509.Certificate) { template.NotAfter = soon() })
+		// The brief one last: its time runs from here.
 		renewed := issued(t, authority, nil)
+		brief := issued(t, authority, func(template *x509.Certificate) { template.NotAfter = soon() })
 
 		server := serve(t, brief, major, nil, nil)
 		through := xhttp.NewClient(xhttp.Config{Authority: under(roots, anyone)})
