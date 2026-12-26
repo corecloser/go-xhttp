@@ -91,9 +91,13 @@
 //
 // A transport carries no request that a redirect leads to from https to
 // anything else, whatever client follows the redirect, and a client from
-// [NewClient] follows at most ten: both are [ErrRedirect]. [Authorize] adds a
-// token to the requests for the hosts its [Credential] names, over https, and
-// to no other request, nor to one a redirect from another host led to.
+// [NewClient] follows at most ten: both are [ErrRedirect]. A request that a
+// redirect leads to tells its server nothing of the address the redirect
+// came from: a Referer that names that address is not sent, the one
+// net/http's client writes on its own and one a caller set to the same value
+// alike, and a Referer of any other value is. [Authorize] adds a token to the requests for
+// the hosts its [Credential] names, over https, and to no other request, nor
+// to one a redirect from another host led to.
 //
 // # Errors
 //
