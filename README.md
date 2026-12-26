@@ -383,9 +383,11 @@ client.Transport = resume.NewTransport(transport, resume.Options{Retries: 5})
   `Last-Modified` at least a second before its `Date`. Every other response
   is its base's, untouched.
 - It asks with `Range` from the byte it reached and `If-Range` on the
-  validator, and takes a 206 that starts at that byte. Any other answer ends
-  it with the error of the read that failed: the content changed, or the
-  server serves no range. Nothing is spliced, and nothing starts over.
+  validator, and takes a 206 that starts at that byte and names that
+  validator again, the `ETag` or the `Last-Modified`. Any other answer ends
+  it with the error of the read that failed: the content changed, the server
+  serves no range, or its 206 does not say what it was asked on. Nothing is
+  spliced, and nothing starts over.
 - The content has one length, the first answer's `Content-Length`, or the
   one the first 206 names when that gave none. No byte is given past it, nor
   past the range a 206 names, and a body that ends before it is a read that

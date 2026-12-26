@@ -375,8 +375,8 @@ func (b *body) replace(next io.ReadCloser) bool {
 
 // continues reports a response that is the rest of the content from the
 // byte reached, with where its range ends and the content's length: a 206
-// of a range that starts there and fits the length, and that names, when it
-// names any, the validator the range was asked on.
+// of a range that starts there and fits the length, and that names the
+// validator the range was asked on.
 func (b *body) continues(resp *http.Response) (until, total int64, rest bool) {
 	if resp == nil || resp.Body == nil || resp.StatusCode != http.StatusPartialContent || resp.Uncompressed {
 		return 0, 0, false
@@ -425,15 +425,16 @@ func (b *body) continues(resp *http.Response) (until, total int64, rest bool) {
 	}
 
 	// A server that serves the range and ignores If-Range would splice
-	// two contents: what it names must be what was asked on.
+	// two contents: the rest must name what it was asked on. A 206 that
+	// names nothing is refused too, the date included, which a server may
+	// leave out of one (RFC 9110, section 15.3.7): nothing else tells such
+	// a rest from a splice.
 	named := "Last-Modified"
 	if strongTag(b.validator) {
 		named = "ETag"
 	}
 
-	said := resp.Header.Get(named)
-
-	return last + 1, total, said == "" || said == b.validator
+	return last + 1, total, resp.Header.Get(named) == b.validator
 }
 
 // number is a position or a length of a Content-Range: digits and nothing

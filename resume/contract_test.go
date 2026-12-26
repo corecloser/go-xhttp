@@ -1,13 +1,14 @@
 package resume_test
 
 // The contract, from resume's docs and from RFC 9110 for a range (section
-// 14), If-Range (section 13.1.5) and what makes a validator strong (sections
-// 8.8.1 and 8.8.2.2):
+// 14), If-Range (section 13.1.5), what makes a validator strong (sections
+// 8.8.1 and 8.8.2.2) and what a 206 names (section 15.3.7):
 //   - a GET answered 200 with a strong ETag, or with no ETag and a
 //     Last-Modified a second before its Date at least, has a body that is
 //     carried on: after a read that fails before the end, the request is
 //     sent again with Range from the byte reached and If-Range on the
-//     validator, and a 206 that starts at that byte is the rest;
+//     validator, and a 206 that starts at that byte and names that
+//     validator again, the ETag or the Last-Modified, is the rest;
 //   - the caller reads the content whole, and its request is left as it
 //     was;
 //   - any other answer ends it: the read fails with the error of the read
@@ -333,6 +334,7 @@ func TestAnAnswerThatIsNotTheRestEndsIt(t *testing.T) {
 		},
 		"a 206 of another content":                partial(func(header http.Header) { header.Set("ETag", `"v2"`) }),
 		"a 206 of a weak tag":                     partial(func(header http.Header) { header.Set("ETag", `W/"v1"`) }),
+		"a 206 that names no tag":                 partial(func(header http.Header) { header.Del("ETag") }),
 		"a 206 that starts before":                partial(func(header http.Header) { header.Set("Content-Range", "bytes 999-65535/65536") }),
 		"a 206 that starts after":                 partial(func(header http.Header) { header.Set("Content-Range", "bytes 1001-65535/65536") }),
 		"a 206 that starts at a signed byte":      partial(func(header http.Header) { header.Set("Content-Range", "bytes +1000-65535/65536") }),
@@ -363,9 +365,9 @@ func TestAnAnswerThatIsNotTheRestEndsIt(t *testing.T) {
 	}
 }
 
-// A 206 that names no validator is taken on the server's word, which
-// If-Range asked for.
-func TestARestThatNamesNoValidator(t *testing.T) {
+// A 206 that names no validator is not the rest, on a tag or on a date: a
+// server that serves a range whatever If-Range says answers so.
+func TestARestThatNamesNoValidatorEndsIt(t *testing.T) {
 	t.Parallel()
 
 	rest := func(writer http.ResponseWriter, _ *http.Request) {
@@ -381,8 +383,8 @@ func TestARestThatNamesNoValidator(t *testing.T) {
 			server := serve(t, file(content, header, 1000), rest)
 
 			read, err := get(t, client(quick(1)), server.URL, nil)
-			if err != nil || !bytes.Equal(read, content) {
-				t.Fatalf("read %d bytes and %v, and not the content", len(read), err)
+			if !errors.Is(err, io.ErrUnexpectedEOF) || len(read) != 1000 {
+				t.Fatalf("read %d bytes and %v, and not the first 1000 and the read's error", len(read), err)
 			}
 		})
 	}
@@ -404,6 +406,34 @@ func TestARestOfAnotherDate(t *testing.T) {
 	read, err := get(t, client(quick(1)), server.URL, nil)
 	if !errors.Is(err, io.ErrUnexpectedEOF) || len(read) != 1000 {
 		t.Fatalf("read %d bytes and %v, and not the first 1000 and the read's error", len(read), err)
+	}
+}
+
+// net/http's own server of a content names no ETag, and says the date again
+// with a range it serves on If-Range: what it serves is carried on.
+func TestTheRestOfNetHTTPsOwnServer(t *testing.T) {
+	t.Parallel()
+
+	when, err := http.ParseTime(modified)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	server := serve(t,
+		file(content, dated(), 1000),
+		func(writer http.ResponseWriter, req *http.Request) {
+			http.ServeContent(writer, req, "", when, bytes.NewReader(content))
+		},
+	)
+
+	read, err := get(t, client(quick(1)), server.URL, nil)
+	if err != nil || !bytes.Equal(read, content) {
+		t.Fatalf("read %d bytes and %v, and not the content", len(read), err)
+	}
+
+	want := []asked{{http.MethodGet, "/", "", ""}, {http.MethodGet, "/", "bytes=1000-", modified}}
+	if got := server.requests(); fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("the server was asked\n%v\nand not\n%v", got, want)
 	}
 }
 
@@ -524,8 +554,9 @@ func through(t *testing.T, base http.RoundTripper, options resume.Options) ([]by
 	return io.ReadAll(resp.Body)
 }
 
+// ranged is the header of a rest of the content tagged names.
 func ranged(first, last int, total string) http.Header {
-	return http.Header{"Content-Range": {fmt.Sprintf("bytes %d-%d/%s", first, last, total)}}
+	return http.Header{"Etag": {strong}, "Content-Range": {fmt.Sprintf("bytes %d-%d/%s", first, last, total)}}
 }
 
 // What a rest gives is held to the content's length, which is the first
@@ -840,7 +871,7 @@ func TestABodyThatEndsWhereItShouldNot(t *testing.T) {
 func TestABodyGivenUpIsClosed(t *testing.T) {
 	t.Parallel()
 
-	rest := http.Header{"Content-Range": {"bytes 1000-1999/2000"}}
+	rest := ranged(1000, 1999, "2000")
 
 	for name, test := range map[string]struct {
 		status      int
