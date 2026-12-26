@@ -254,7 +254,9 @@ func TestOneTransportCarriesManyRequestsAtOnce(t *testing.T) {
 
 		t.Cleanup(func() { close(release) })
 
-		config.StallTimeout = patient
+		// Sixty-four answers at once wait on one another as well: twice
+		// the limit of a test that waits on one.
+		config.StallTimeout = 2 * patient
 		transport := xhttp.NewTransport(config)
 
 		var group sync.WaitGroup

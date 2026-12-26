@@ -646,7 +646,7 @@ func TestADialersIdentity(t *testing.T) {
 
 		if took := time.Since(started); took > 10*time.Second {
 			t.Errorf(
-				"the read ended %v after the connection was made, with a certificate two seconds from its end",
+				"the read ended %v after the connection was made, with a certificate four seconds from its end",
 				took,
 			)
 		}

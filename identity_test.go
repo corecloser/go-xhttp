@@ -710,9 +710,11 @@ func TestATransportWithAnIdentityTakesNoProxy(t *testing.T) {
 }
 
 // soon is when a certificate ends that a test waits out. A certificate's
-// dates are whole seconds: this one ends between one and two seconds from
-// now.
-func soon() time.Time { return time.Now().Add(2 * time.Second) }
+// dates are whole seconds: this one ends between three and four seconds
+// from now. A test has an answer on it before it ends, which takes a third
+// of a second on a machine that runs every other test at once under the
+// race detector, and more than one on a machine that has much else to do.
+func soon() time.Time { return time.Now().Add(4 * time.Second) }
 
 // TestAConnectionEndsWithItsCertificate: a connection that is kept ends
 // when the certificate presented on it does, and the next request makes a
@@ -731,8 +733,9 @@ func TestAConnectionEndsWithItsCertificate(t *testing.T) {
 			config.ClientAuth = tls.RequireAnyClientCert
 		}, nil)
 
-		brief, briefSerial := client(t, authority, soon())
+		// The brief one last: its time runs from here.
 		renewed, renewedSerial := client(t, authority, tomorrow())
+		brief, briefSerial := client(t, authority, soon())
 
 		var (
 			current atomic.Pointer[tls.Certificate]
@@ -827,7 +830,7 @@ func TestAnExchangeUnderWayWhenTheCertificateEnds(t *testing.T) {
 
 			if took := time.Since(started); took > 10*time.Second {
 				t.Errorf(
-					"a request for %s ended %v after it began, with a certificate two seconds from its end",
+					"a request for %s ended %v after it began, with a certificate four seconds from its end",
 					path,
 					took,
 				)
