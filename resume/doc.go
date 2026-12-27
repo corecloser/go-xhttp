@@ -39,8 +39,14 @@
 // its base, with Range from the byte it reached and If-Range on the
 // validator: the rest if the content is the same, and all of it if not
 // (RFC 9110, section 13.1.5). A 206 whose Content-Range starts at that
-// byte, and whose validator, when it gives one, is the same, is the rest:
-// its body takes the place of the one that failed, which is closed.
+// byte, and that names again the validator it was asked on, the ETag or the
+// Last-Modified, is the rest: its body takes the place of the one that
+// failed, which is closed. The rest is held to the validator itself and not
+// to the server's reading of If-Range: a 206 that names none, or another,
+// is not the rest, since a server that serves a range whatever If-Range
+// says would have two contents joined. A server has to say an ETag again
+// in a 206 and may leave a Last-Modified out (section 15.3.7): one that
+// does has nothing carried on.
 //
 // The content has one length: the Content-Length of the first answer, or,
 // when that gave none, the length the first rest names. A rest names a
