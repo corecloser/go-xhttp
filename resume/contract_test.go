@@ -19,6 +19,8 @@ package resume_test
 //     last-pos below its first-pos, or a complete-length no greater than
 //     its last-pos, is invalid), and the same length if it names one; a
 //     content with no length from either is not carried on;
+//   - the unit of the range a rest names is bytes, in any case of ASCII
+//     (14.1);
 //   - no byte past the range a rest names is read, nor past the content's
 //     length, and a body that ends before the length is a read that
 //     failed (15.3.7: the client inspects Content-Range "to determine
@@ -332,17 +334,18 @@ func TestAnAnswerThatIsNotTheRestEndsIt(t *testing.T) {
 			writer.Header().Set("Content-Range", fmt.Sprintf("bytes 1000-%d/%d", len(content)-1, len(content)))
 			_, _ = writer.Write(content[1000:])
 		},
-		"a 206 of another content":                partial(func(header http.Header) { header.Set("ETag", `"v2"`) }),
-		"a 206 of a weak tag":                     partial(func(header http.Header) { header.Set("ETag", `W/"v1"`) }),
-		"a 206 that names no tag":                 partial(func(header http.Header) { header.Del("ETag") }),
-		"a 206 that starts before":                partial(func(header http.Header) { header.Set("Content-Range", "bytes 999-65535/65536") }),
-		"a 206 that starts after":                 partial(func(header http.Header) { header.Set("Content-Range", "bytes 1001-65535/65536") }),
-		"a 206 that starts at a signed byte":      partial(func(header http.Header) { header.Set("Content-Range", "bytes +1000-65535/65536") }),
-		"a 206 that says no range":                partial(func(header http.Header) { header.Del("Content-Range") }),
-		"a 206 of a range that is not of bytes":   partial(func(header http.Header) { header.Set("Content-Range", "lines 1000-65535/65536") }),
-		"a 206 of a range with no first byte":     partial(func(header http.Header) { header.Set("Content-Range", "bytes */65536") }),
-		"a 206 of a range with no number":         partial(func(header http.Header) { header.Set("Content-Range", "bytes -65535/65536") }),
-		"a 206 of a first byte that is no number": partial(func(header http.Header) { header.Set("Content-Range", "bytes 1000x-65535/65536") }),
+		"a 206 of another content":                 partial(func(header http.Header) { header.Set("ETag", `"v2"`) }),
+		"a 206 of a weak tag":                      partial(func(header http.Header) { header.Set("ETag", `W/"v1"`) }),
+		"a 206 that names no tag":                  partial(func(header http.Header) { header.Del("ETag") }),
+		"a 206 that starts before":                 partial(func(header http.Header) { header.Set("Content-Range", "bytes 999-65535/65536") }),
+		"a 206 that starts after":                  partial(func(header http.Header) { header.Set("Content-Range", "bytes 1001-65535/65536") }),
+		"a 206 that starts at a signed byte":       partial(func(header http.Header) { header.Set("Content-Range", "bytes +1000-65535/65536") }),
+		"a 206 that says no range":                 partial(func(header http.Header) { header.Del("Content-Range") }),
+		"a 206 of a range that is not of bytes":    partial(func(header http.Header) { header.Set("Content-Range", "lines 1000-65535/65536") }),
+		"a 206 of a unit that is bytes past ASCII": partial(func(header http.Header) { header.Set("Content-Range", "byteſ 1000-65535/65536") }),
+		"a 206 of a range with no first byte":      partial(func(header http.Header) { header.Set("Content-Range", "bytes */65536") }),
+		"a 206 of a range with no number":          partial(func(header http.Header) { header.Set("Content-Range", "bytes -65535/65536") }),
+		"a 206 of a first byte that is no number":  partial(func(header http.Header) { header.Set("Content-Range", "bytes 1000x-65535/65536") }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -767,6 +770,31 @@ func TestARangeOfNoNumberFromTheFirstByte(t *testing.T) {
 			read, err := through(t, base, quick(1))
 			if !errors.Is(err, io.ErrUnexpectedEOF) || len(read) != 0 {
 				t.Fatalf("read %d bytes and %v, and not the read's error alone", len(read), err)
+			}
+		})
+	}
+}
+
+// The unit of a Content-Range is bytes in any case (RFC 9110, section 14.1:
+// "All range unit names are case-insensitive").
+func TestTheUnitOfARangeInAnyCase(t *testing.T) {
+	t.Parallel()
+
+	for _, unit := range []string{"bytes", "Bytes", "BYTES", "bYtEs"} {
+		t.Run(unit, func(t *testing.T) {
+			t.Parallel()
+
+			base := &canned{responses: []answer{
+				answered(http.StatusOK, 4000, tagged(),
+					&held{Reader: bytes.NewReader(content[:1000]), fails: io.ErrUnexpectedEOF}),
+				answered(http.StatusPartialContent, -1,
+					http.Header{"Etag": {strong}, "Content-Range": {unit + " 1000-3999/4000"}},
+					&held{Reader: bytes.NewReader(content[1000:4000])}),
+			}}
+
+			read, err := through(t, base, quick(1))
+			if err != nil || !bytes.Equal(read, content[:4000]) {
+				t.Fatalf("read %d bytes and %v, and not the content's 4000", len(read), err)
 			}
 		})
 	}

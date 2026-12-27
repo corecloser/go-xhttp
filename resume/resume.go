@@ -382,9 +382,11 @@ func (b *body) continues(resp *http.Response) (until, total int64, rest bool) {
 		return 0, 0, false
 	}
 
-	// "bytes 500-999/1000", or "bytes 500-999/*" (RFC 9110, section 14.4).
-	span, found := strings.CutPrefix(resp.Header.Get("Content-Range"), "bytes ")
-	if !found {
+	// "bytes 500-999/1000", or "bytes 500-999/*" (RFC 9110, section 14.4),
+	// the unit in any case (section 14.1). The length holds the fold to
+	// ASCII: "byteſ" folds to it too, and is longer.
+	unit, span, found := strings.Cut(resp.Header.Get("Content-Range"), " ")
+	if !found || len(unit) != len("bytes") || !strings.EqualFold(unit, "bytes") {
 		return 0, 0, false
 	}
 
