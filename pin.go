@@ -133,9 +133,12 @@ func UnverifiedFingerprint(ctx context.Context, server string) (string, error) {
 	defer raw.Close() //nolint:errcheck // nothing was sent that a failed close could lose
 
 	// The name and the protocols a pinned transport gives the server, which
-	// may choose what it presents by either.
+	// may choose what it presents by either: the name as it is written,
+	// which parsed has in lower case.
+	name, _, _ := splitHost(server)
+
 	// #nosec G402 -- what is presented is returned for a human to verify, and nothing is sent over the connection
-	offer := &tls.Config{InsecureSkipVerify: true, ServerName: parsed.name, NextProtos: []string{"h2", "http/1.1"}}
+	offer := &tls.Config{InsecureSkipVerify: true, ServerName: name, NextProtos: []string{"h2", "http/1.1"}}
 	trust.Level(offer, int(Obsolete))
 
 	within, cancel := context.WithTimeoutCause(ctx, tlsHandshakeTimeout, errHandshakeTimeout)
