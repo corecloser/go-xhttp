@@ -282,7 +282,10 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 	awaited, shaken := await(cancel, t.stall), &handshakes{}
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		GetConn:          shaken.asked,
+		GetConn: func(address string) {
+			shaken.asked(address)
+			awaited.hold()
+		},
 		GotConn:          shaken.got,
 		TLSHandshakeDone: shaken.done,
 		WroteRequest:     awaited.sent,
@@ -649,7 +652,9 @@ func (a *awaiting) arm() {
 	}
 }
 
-// hold suspends the wait: the next move is the caller's.
+// hold suspends the wait: the next move is not the server's. It is the
+// caller's, to give more of the body, or net/http's, to make a connection for
+// a request it sends again.
 func (a *awaiting) hold() {
 	a.mu.Lock()
 	defer a.mu.Unlock()

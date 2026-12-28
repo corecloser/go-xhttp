@@ -28,7 +28,9 @@ package xhttp_test
 //     of the context's errors, since nothing of the caller's ended; an
 //     error of that body afterwards is its own; the caller's time is not
 //     counted, in a read of the request's body or between two reads of the
-//     response's; a negative StallTimeout waits for ever; a
+//     response's, nor is the time a connection takes to make, which has the
+//     30 seconds and the 10 of the docs, for a request net/http sends again
+//     by itself as for any other; a negative StallTimeout waits for ever; a
 //     Close from another goroutine ends a read; the connection a protocol
 //     switch hands over is not watched;
 //   - a response body read to its end holds nothing of the request any
@@ -84,6 +86,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/binary"
 	"errors"
 	"io"
 	"net"
@@ -1098,6 +1101,158 @@ func TestTheBodyNetHTTPTakesAgainIsReadThroughTheWaitToo(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || connections.Load() != 2 || taken != 1 {
 		t.Errorf("status %d after %d connections, the body taken again %d times; want 200 after 2 and once",
 			resp.StatusCode, connections.Load(), taken)
+	}
+}
+
+// keptThenClosed serves one HTTP/1 connection: it answers a request, and
+// when the connection is the first, reads the next and hangs up on it.
+func keptThenClosed(conn io.ReadWriter, first bool) {
+	requests := bufio.NewReader(conn)
+
+	if _, err := http.ReadRequest(requests); err != nil {
+		return
+	}
+
+	if _, err := io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"); err != nil {
+		return
+	}
+
+	if first {
+		_, _ = http.ReadRequest(requests)
+	}
+}
+
+// The frames of HTTP/2 a server here reads and writes, and their flags (RFC
+// 9113, 6).
+const (
+	frameHeaders  = 0x1
+	frameSettings = 0x4
+	frameGoAway   = 0x7
+
+	flagAck        = 0x1 // of SETTINGS
+	flagEndStream  = 0x1 // of HEADERS
+	flagEndHeaders = 0x4
+)
+
+// framed is one HTTP/2 frame (RFC 9113, 4.1).
+func framed(kind, flags byte, stream uint32, payload ...byte) []byte {
+	frame := binary.BigEndian.AppendUint32([]byte{0, 0, byte(len(payload)), kind, flags}, stream)
+
+	return append(frame, payload...)
+}
+
+// answeredThenGoneAway serves one HTTP/2 connection: it answers the request
+// of its first stream, and every other too unless the connection is the
+// first, whose next request gets a GOAWAY that says the first stream is the
+// last the server took (RFC 9113, 6.8).
+func answeredThenGoneAway(conn io.ReadWriter, first bool) {
+	// The client's preface (RFC 9113, 3.4), and settings that change nothing.
+	if _, err := io.CopyN(io.Discard, conn, int64(len("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"))); err != nil {
+		return
+	}
+
+	if _, err := conn.Write(framed(frameSettings, 0, 0)); err != nil {
+		return
+	}
+
+	header := make([]byte, 9)
+
+	for {
+		if _, err := io.ReadFull(conn, header); err != nil {
+			return
+		}
+
+		length := int64(header[0])<<16 | int64(header[1])<<8 | int64(header[2])
+		if _, err := io.CopyN(io.Discard, conn, length); err != nil {
+			return
+		}
+
+		kind, flags, stream := header[3], header[4], binary.BigEndian.Uint32(header[5:])
+
+		var answer []byte
+
+		switch {
+		case kind == frameSettings && flags&flagAck == 0:
+			answer = framed(frameSettings, flagAck, 0)
+		case kind == frameHeaders && (stream == 1 || !first):
+			// A 200 as HPACK's static table has it (RFC 7541, appendix A).
+			answer = framed(frameHeaders, flagEndStream|flagEndHeaders, stream, 0x88)
+		case kind == frameHeaders:
+			// The last stream taken, and no error.
+			answer = framed(frameGoAway, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0)
+		default:
+			continue
+		}
+
+		if _, err := conn.Write(answer); err != nil {
+			return
+		}
+	}
+}
+
+// TestAConnectionMadeAgainIsNotTheServersSilence: net/http sends a request
+// again by itself, on another connection, when the one it wrote it to will
+// not carry the answer: over HTTP/1 a kept connection the server closes on
+// the request, over HTTP/2 a GOAWAY that leaves the request out. No server
+// has the request while that other connection is made. Its handshake, which
+// has ten seconds of its own, outlasts the limit here, and the request is
+// answered. The test takes that handshake's time, one and a half times the
+// limit, and waits for nothing else.
+func TestAConnectionMadeAgainIsNotTheServersSilence(t *testing.T) {
+	t.Parallel()
+
+	certificate, roots := rooted(t, nil)
+
+	for name, version := range map[string]struct {
+		major     int
+		protocols []string
+		serve     func(conn io.ReadWriter, first bool)
+	}{
+		"HTTP/1": {major: 1, serve: keptThenClosed},
+		"HTTP/2": {major: 2, protocols: []string{"h2"}, serve: answeredThenGoneAway},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var connections atomic.Int32
+
+			address := "https://" + answeringEachConnection(t, func(conn net.Conn) {
+				first := connections.Add(1) == 1
+
+				if !first {
+					// A timer never fires early: the limit has passed when
+					// this connection can carry anything.
+					select {
+					case <-time.After(patient + patient/2):
+					case <-t.Context().Done():
+						return
+					}
+				}
+
+				speaks := presents(certificate)
+				speaks.NextProtos = version.protocols
+
+				secured := tls.Server(conn, speaks)
+				defer func() { _ = secured.Close() }()
+
+				version.serve(secured, first)
+			})
+
+			made := xhttp.NewClient(xhttp.Config{Roots: roots, StallTimeout: patient})
+			t.Cleanup(made.CloseIdleConnections)
+
+			// One request, so that the next travels on a connection of the pool.
+			_ = open(t, made, address, version.major).Body.Close()
+
+			status, err := get(t.Context(), t, made, address)
+			if err != nil || status != http.StatusOK {
+				t.Errorf("the request net/http sent again: %d, %v; want 200", status, err)
+			}
+
+			if dialed := connections.Load(); dialed != 2 {
+				t.Errorf("the server had %d connections, want the one net/http reused and the one it made next", dialed)
+			}
+		})
 	}
 }
 
