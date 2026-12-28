@@ -36,7 +36,8 @@ package retry_test
 //   - a response given up on to wait is closed and not read: what the
 //     server has yet to send of it is not waited for. A context cancelled
 //     during the wait ends it, and the error is the context's, holding the
-//     attempt's error if it had one;
+//     attempt's error if it had one; a context that is done as the wait
+//     ends is that error too, and no attempt;
 //   - the wait before a retry is drawn evenly between three quarters and
 //     five quarters of Backoff doubled each time up to MaxBackoff, or to
 //     MaxBackoff when that is less: no wait of the backoff's is longer,
@@ -1071,6 +1072,81 @@ func TestADoneContextIsNotRetried(t *testing.T) {
 			}
 		}
 	})
+}
+
+// A context that is done when the wait ends is the error of the wait, and
+// no attempt, whichever of the two the transport saw end first. Here they
+// end together with no clock to tell them apart: the body to send again is
+// asked for once the transport has looked at the context, before the wait,
+// and giving it cancels the context; the wait is of no time. Of a timer
+// that has fired and a context that is done a select takes either, evenly:
+// a transport that looks at the context there and not after it makes the
+// attempt in half the rounds, and passes 64 of them once in 2^64 runs.
+func TestAContextDoneAsTheWaitEnds(t *testing.T) {
+	t.Parallel()
+
+	// Three quarters of a nanosecond at least, and less than one.
+	options := retry.Options{Retries: 1, Backoff: time.Nanosecond, MaxBackoff: time.Nanosecond}
+
+	if wait, _ := options.Delay(1, nil); wait != 0 {
+		t.Fatalf("the wait before the retry is %v, and these rounds are of a wait of no time", wait)
+	}
+
+	for name, test := range map[string]struct {
+		attempt answer
+		names   string
+	}{
+		"after an error": {attempt: answer{err: errFlaky}, names: errFlaky.Error()},
+		"after a 503":    {attempt: answer{status: http.StatusServiceUnavailable}, names: "503"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			for round := range 64 {
+				ctx, cancel := context.WithCancel(t.Context())
+
+				base := &scripted{script: failing(2, test.attempt)}
+				rewinds := &tracked{Reader: strings.NewReader("content")}
+
+				req, err := http.NewRequestWithContext(
+					ctx,
+					http.MethodPut,
+					"https://server.test/",
+					strings.NewReader("content"),
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				req.GetBody = func() (io.ReadCloser, error) {
+					cancel()
+
+					return rewinds, nil
+				}
+
+				resp, err := retry.NewTransport(base, options).RoundTrip(req)
+				if resp != nil {
+					_ = resp.Body.Close()
+				}
+
+				cancel()
+
+				if !errors.Is(err, context.Canceled) || len(base.attempts()) != 1 {
+					t.Fatalf("round %d: %v after %d attempts; want the context's error after 1",
+						round, err, len(base.attempts()))
+				}
+
+				said := fmt.Sprint(err)
+				if !strings.Contains(said, "waiting to retry after") || !strings.Contains(said, test.names) {
+					t.Fatalf("round %d: %q is not the error of a wait after %s", round, said, test.names)
+				}
+
+				if !rewinds.closed.Load() {
+					t.Fatalf("round %d: the body taken for the retry that was not made was left open", round)
+				}
+			}
+		})
+	}
 }
 
 // roundTripper makes a transport of a function.
