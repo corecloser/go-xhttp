@@ -1,8 +1,9 @@
 package xhttp_test
 
-// The walk within the bound: every level against a server of every offer;
-// every form of host a credential names against every form of URL; a
-// number of redirects up to NewClient's limit, and one past it.
+// The walk within the bound: every level against a server of every offer,
+// and the exchange a hybrid level has first; every form of host a
+// credential names against every form of URL; a number of redirects up to
+// NewClient's limit, and one past it.
 
 import (
 	"context"
@@ -18,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"unicode"
 
@@ -69,6 +71,59 @@ func TestTLSLevels(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAnyHybridHasX25519First: of the three exchanges AnyHybrid offers, the
+// one of X25519 with ML-KEM-768 is offered first, and is the one agreed on
+// with a server that has them all; HybridP384 offers its one, and agrees on
+// it.
+func TestAnyHybridHasX25519First(t *testing.T) {
+	t.Parallel()
+
+	var offered atomic.Pointer[[]tls.CurveID]
+
+	// Go's own offer, which has every exchange of the two levels.
+	server, roots := secure(t, ok, func(config *tls.Config) {
+		config.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			offered.Store(&hello.SupportedCurves)
+
+			return nil, nil //nolint:nilnil // crypto/tls's way to say: the Config it has
+		}
+	})
+
+	for name, row := range map[string]struct {
+		level  xhttp.TLSLevel
+		offers []tls.CurveID
+	}{
+		"HybridP384": {xhttp.HybridP384, []tls.CurveID{tls.SecP384r1MLKEM1024}},
+		"AnyHybrid": {
+			xhttp.AnyHybrid,
+			[]tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024},
+		},
+	} {
+		got, err := ask(t, xhttp.NewClient(xhttp.Config{Roots: roots, TLS: row.level}), server.URL)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+
+		// Which comes after the first is Go's affair.
+		heard := offered.Load()
+		if heard == nil || len(*heard) != len(row.offers) || (*heard)[0] != row.offers[0] {
+			t.Errorf("%s offered the exchanges %v, want %v first of %v", name, heard, row.offers[0], row.offers)
+
+			continue
+		}
+
+		for _, exchange := range row.offers {
+			if !slices.Contains(*heard, exchange) {
+				t.Errorf("%s offered the exchanges %v, want %v among them", name, *heard, exchange)
+			}
+		}
+
+		if got.state == nil || got.state.CurveID != row.offers[0] {
+			t.Errorf("%s agreed on another exchange than %v: %+v", name, row.offers[0], got.state)
+		}
 	}
 }
 

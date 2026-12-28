@@ -24,9 +24,13 @@ package listen_test
 //     nothing of a handler, and has the reason written to the ErrorLog;
 //   - under an Authority no connection outlives the client's certificate,
 //     nor the one the listener presented on it: the first to end closes
-//     it, and the next connection asks for the certificates there are then;
-//   - the time the server gives a handshake still ends it, though the end
-//     of a certificate becomes known in the middle of it;
+//     it, and the next connection asks for the certificates there are then.
+//     Over HTTP/2 as over HTTP/1, the handler of an exchange under way is
+//     told by its request's context;
+//   - the time the server gives a handshake is the least of its
+//     ReadHeaderTimeout, ReadTimeout and WriteTimeout, and no limit when it
+//     sets none. It still ends a handshake, though the end of a certificate
+//     becomes known in the middle of it;
 //   - under Keys, a client is served when the function returns nil for the
 //     public key of the certificate it presented, whatever that certificate
 //     says; the function is asked at every handshake. No date is consulted,
@@ -61,6 +65,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1148,6 +1153,87 @@ func TestAConnectionEndsWithTheFirstOfItsTwoCertificates(t *testing.T) {
 	}
 }
 
+// TestAnExchangeOverHTTP2EndsWithTheCertificate: over HTTP/2, an exchange
+// that is under way when the client's certificate ends fails for the
+// client, its handler is told by the request's context, and the server
+// closes the connection, no sooner than the certificate ends.
+func TestAnExchangeOverHTTP2EndsWithTheCertificate(t *testing.T) {
+	t.Parallel()
+
+	authority, roots := root(t)
+
+	var (
+		told     atomic.Bool
+		released = make(chan struct{})
+	)
+
+	t.Cleanup(func() { close(released) })
+
+	started := serve(t, listen.Config{
+		Identity:  always(server(t, authority, tomorrow())),
+		Authority: under(roots, onlyWeb),
+	}, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/held" {
+			_, _ = io.Copy(io.Discard, r.Body)
+
+			select {
+			case <-released:
+			case <-r.Context().Done():
+				told.Store(true)
+			}
+
+			return
+		}
+
+		_, _ = io.WriteString(w, r.TLS.PeerCertificates[0].SerialNumber.String())
+	}, nil)
+
+	front := client(t, authority, func(template *x509.Certificate) { template.NotAfter = soon() })
+
+	// A client of net/http's own that speaks HTTP/2, which plain does not.
+	transport := &http.Transport{
+		TLSClientConfig: &tls.Config{
+			InsecureSkipVerify: true,
+			MinVersion:         tls.VersionTLS13,
+			Certificates:       []tls.Certificate{*front},
+		},
+		ForceAttemptHTTP2: true,
+	}
+
+	t.Cleanup(transport.CloseIdleConnections)
+
+	kept := &http.Client{Transport: transport}
+
+	got, err := ask(t, kept, started.url)
+	served(t, "a client whose connection has not ended", got, err, front)
+
+	if got.major != 2 {
+		t.Fatalf("the client was answered over HTTP/%d, want HTTP/2", got.major)
+	}
+
+	end := front.Leaf.NotAfter
+
+	if err = post(t, kept, started.url+"/held"); err == nil {
+		t.Error("an exchange under way when the certificate ended was answered")
+	}
+
+	if early := time.Until(end); early > 50*time.Millisecond {
+		t.Errorf("the exchange ended %v before the certificate did", early)
+	}
+
+	until(t, "the connection, closed by the server", func() bool { return started.gone.Load() == 1 })
+
+	if late := time.Since(end); late > 8*time.Second {
+		t.Errorf("the connection ended %v after the certificate did", late)
+	}
+
+	until(t, "the handler, told by the request's context", told.Load)
+
+	if made := started.connections.Load(); made != 1 {
+		t.Errorf("the server took %d connections, want the one that ended", made)
+	}
+}
+
 // TestNothingIsWrittenPastTheEnd: a server that is neither reading from a
 // connection nor writing to it when its certificates end, with a request
 // whose body its handler has not read, finds out when it next does either:
@@ -1187,6 +1273,74 @@ func TestNothingIsWrittenPastTheEnd(t *testing.T) {
 	}
 
 	until(t, "the connection, closed by the server", func() bool { return started.gone.Load() == 1 })
+}
+
+// TestTheTimeAHandshakeIsGivenIsTheLeastOfTheServers: a client that says
+// nothing is let go when the least of the server's ReadHeaderTimeout,
+// ReadTimeout and WriteTimeout is up, whichever of the three that is, and
+// is not let go by a server that sets none.
+func TestTheTimeAHandshakeIsGivenIsTheLeastOfTheServers(t *testing.T) {
+	t.Parallel()
+
+	authority, roots := root(t)
+	own := server(t, authority, tomorrow())
+
+	// least is the time a handshake is to be given, and more a time no test
+	// waits for.
+	const least, more = 300 * time.Millisecond, time.Minute
+
+	for name, row := range map[string]struct {
+		header, read, write time.Duration
+		limited             bool
+	}{
+		"ReadHeaderTimeout the least": {least, more, more, true},
+		"ReadTimeout the least":       {more, least, more, true},
+		"WriteTimeout the least":      {more, more, least, true},
+		"WriteTimeout alone":          {0, 0, least, true},
+		"none":                        {0, 0, 0, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			started := serve(
+				t,
+				listen.Config{Identity: always(own), Authority: under(roots, onlyWeb)},
+				nil,
+				func(hosted *http.Server) {
+					hosted.ReadHeaderTimeout, hosted.ReadTimeout, hosted.WriteTimeout = row.header, row.read, row.write
+				},
+			)
+
+			silent, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", started.address)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			t.Cleanup(func() { _ = silent.Close() })
+
+			began := time.Now()
+
+			// How long the client waits to be let go: well past the least
+			// and well short of more; and, of a server that is to give no
+			// limit, a few times the least.
+			patience := 4 * least
+			if row.limited {
+				patience = 10 * time.Second
+			}
+
+			_ = silent.SetReadDeadline(began.Add(patience))
+
+			_, err = silent.Read(make([]byte, 1))
+			waited, kept := time.Since(began), errors.Is(err, os.ErrDeadlineExceeded)
+
+			switch {
+			case row.limited && (kept || waited < least/2):
+				t.Errorf("the server let a silent client go after %v (%v), want after %v", waited, err, least)
+			case !row.limited && !kept:
+				t.Errorf("a server with no timeout let a silent client go after %v: %v", waited, err)
+			}
+		})
+	}
 }
 
 // TestTheTimeAHandshakeIsGivenStillEndsIt: the server gives a handshake so

@@ -15,7 +15,7 @@ package xhttp_test
 //   - the server holds the key of what is returned: one that presents a
 //     certificate without its key is ErrHandshakeRefused, and nothing is
 //     returned;
-//   - it sends no request;
+//   - it sends no request, and closes the connection;
 //   - a server that is not written as NewPin takes one is ErrPin, and
 //     nothing is dialed;
 //   - ctx bounds it: before the connection, and in a handshake the server
@@ -30,6 +30,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -227,6 +228,49 @@ func TestNoFingerprintOfAServerWithoutTheKey(t *testing.T) {
 		if read != "" || !errors.Is(err, xhttp.ErrHandshakeRefused) {
 			t.Errorf("%s, a server without the key: read %q, %v; want nothing, ErrHandshakeRefused", name, read, err)
 		}
+	}
+}
+
+// TestAFingerprintReadClosesItsConnection: once the fingerprint is read the
+// server is sent nothing, and its connection is closed: its next read ends
+// with the connection, and not with its own deadline.
+func TestAFingerprintReadClosesItsConnection(t *testing.T) {
+	t.Parallel()
+
+	certificate, fingerprint := device(t, nil)
+
+	type end struct {
+		read int
+		err  error
+	}
+
+	ended := make(chan end, 1)
+
+	address := answeringEachConnection(t, func(conn net.Conn) {
+		secured := tls.Server(conn, presents(certificate))
+
+		if err := secured.HandshakeContext(t.Context()); err != nil {
+			ended <- end{err: err}
+
+			return
+		}
+
+		read, err := secured.Read(make([]byte, 64))
+		ended <- end{read, err}
+	})
+
+	read, err := xhttp.UnverifiedFingerprint(t.Context(), address)
+	if err != nil || read != fingerprint {
+		t.Fatalf("read %q, %v; want %s", read, err, fingerprint)
+	}
+
+	select {
+	case seen := <-ended:
+		if seen.read != 0 || seen.err == nil || errors.Is(seen.err, os.ErrDeadlineExceeded) {
+			t.Errorf("the server read %d bytes, then %v; want none, and the connection closed", seen.read, seen.err)
+		}
+	case <-time.After(40 * time.Second):
+		t.Fatal("the server's read of the connection never ended")
 	}
 }
 
