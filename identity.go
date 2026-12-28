@@ -2,6 +2,7 @@ package xhttp
 
 import (
 	"context"
+	"crypto"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -192,7 +193,9 @@ func failed(ctx context.Context, err error) {
 }
 
 // present asks identity for the certificate of one handshake, and has conn
-// end when that certificate does.
+// end when that certificate does. What it returns is a certificate and the
+// key of it: crypto/tls sends a certificate before it signs with its key,
+// and sends one it has no key for.
 func present(identity func() (*tls.Certificate, error), conn *trust.Bounded, dated bool) (*tls.Certificate, error) {
 	certificate, err := identity()
 	if err != nil {
@@ -203,16 +206,27 @@ func present(identity func() (*tls.Certificate, error), conn *trust.Bounded, dat
 		return nil, fmt.Errorf("%w: Config.Identity gave none", ErrIdentity)
 	}
 
-	if !dated {
-		return certificate, nil
-	}
-
 	leaf, err := trust.Leaf(certificate)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrIdentity, err)
 	}
 
-	conn.Until(leaf.NotAfter)
+	signer, signs := certificate.PrivateKey.(crypto.Signer)
+	if !signs {
+		return nil, fmt.Errorf("%w: Config.Identity gave a certificate with no key that signs", ErrIdentity)
+	}
+
+	// Every public key of the standard library has it.
+	public, compared := signer.Public().(interface {
+		Equal(other crypto.PublicKey) bool
+	})
+	if !compared || !public.Equal(leaf.PublicKey) {
+		return nil, fmt.Errorf("%w: Config.Identity gave a certificate and a key that is not its own", ErrIdentity)
+	}
+
+	if dated {
+		conn.Until(leaf.NotAfter)
+	}
 
 	return certificate, nil
 }

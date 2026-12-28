@@ -89,7 +89,9 @@ var (
 	// ErrIdentity is the error of a TLS handshake for which the transport
 	// had no certificate of its own to present: [Config.Identity] returned
 	// an error, which is in the chain, or no certificate, or one that
-	// cannot be read. The server asked for one, and was given none.
+	// cannot be read, or one whose PrivateKey is not a crypto.Signer of
+	// the certificate's own key. The server asked for one, and was given
+	// none.
 	ErrIdentity = errors.New("no certificate to present")
 	// ErrIdentityRefused is the error of a request to a server that turned
 	// the transport down for its certificate: the one it presented, or the
