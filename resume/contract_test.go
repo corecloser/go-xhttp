@@ -29,6 +29,12 @@ package resume_test
 //     says then;
 //   - the end of a body is io.EOF itself: an error that wraps it is a
 //     failure (io.Reader);
+//   - before a rest is asked for, and when a read reports the content's
+//     end, the body in place is closed, and read to its own end first when
+//     a read of no byte gets it there: what a base gives back at a body's
+//     end, a place of limit.Parallel or a connection of net/http's, is
+//     free for the request for the rest and for the caller's next. A body
+//     of the base's is closed once, the caller's Close included;
 //   - the body has its own copy of the request: the caller's is the
 //     caller's again once the body is closed, a Read in flight or not;
 //   - Retries requests for the rest at most, for one response, all told;
@@ -37,13 +43,15 @@ package resume_test
 //     to its end, has failed for good, or is closed, and a body that is
 //     over is not read again;
 //   - each waits first, from Backoff; a context that is done ends the
-//     wait, and so does closing the body;
-//   - every other response is the base's own, body included: another
-//     method, a request with a body, a Range or an If-Range, another
-//     status, a weak ETag, a Last-Modified that is not strong, one beside
-//     a weak ETag, a response net/http uncompressed, one with a trailer,
-//     one that says Accept-Ranges: none; and every response of the zero
-//     Options;
+//     wait, and so does closing the body; a context that is done as the
+//     wait ends is the wait's error too, and no request;
+//   - every other response is the base's own, body included: a request
+//     with no URL or no header map (http.RoundTripper: "The Request's URL
+//     and Header fields must be initialized"), another method, a request
+//     with a body, a Range or an If-Range, another status, a weak ETag, a
+//     Last-Modified that is not strong, one beside a weak ETag, a response
+//     net/http uncompressed, one with a trailer, one that says
+//     Accept-Ranges: none; and every response of the zero Options;
 //   - a request for the rest is a debug record with the method, the host
 //     and the byte reached, and no path and no query; so is one that
 //     failed, with its error, and an answer that is not the rest, with its
@@ -59,15 +67,19 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.farcloser.world/xhttp"
+	"go.farcloser.world/xhttp/limit"
 	"go.farcloser.world/xhttp/resume"
 	"go.farcloser.world/xhttp/retry"
 )
@@ -464,15 +476,16 @@ func TestTheRequestsForTheRestAreCounted(t *testing.T) {
 	}
 }
 
-// held is a body that says whether it was closed, and that fails when it
-// has an error to fail with: it gives that error with its last bytes, as a
-// reader may. Read again once it has ended, it says so.
+// held is a body that says whether it was closed, and how often, and that
+// fails when it has an error to fail with: it gives that error with its
+// last bytes, as a reader may. Read again once it has ended, it says so.
 type held struct {
 	*bytes.Reader
 
 	fails  error
 	ended  bool
 	closed bool
+	closes int
 }
 
 var errReadAgain = errors.New("read again after its end")
@@ -494,6 +507,7 @@ func (h *held) Read(into []byte) (int, error) {
 
 func (h *held) Close() error {
 	h.closed = true
+	h.closes++
 
 	return nil
 }
@@ -893,23 +907,23 @@ func TestABodyThatEndsWhereItShouldNot(t *testing.T) {
 	}
 }
 
-// A body that is given up is closed: the one that failed when the rest
-// takes its place, the answer that is not the rest, and the rest that
-// comes for a body the caller has closed meanwhile.
+// A body that is given up is closed, and once: the one that failed before
+// its rest is asked for, the rest read to the content's end, the answer
+// that is not the rest, and the rest that comes for a body the caller has
+// closed meanwhile. The caller's Close closes none of them again.
 func TestABodyGivenUpIsClosed(t *testing.T) {
 	t.Parallel()
 
 	rest := ranged(1000, 1999, "2000")
 
 	for name, test := range map[string]struct {
-		status      int
-		closes      bool
-		whole       bool
-		firstClosed bool
+		status int
+		closes bool
+		whole  bool
 	}{
-		"the one that failed":             {status: http.StatusPartialContent, whole: true, firstClosed: true},
-		"the answer that is not the rest": {status: http.StatusOK},
-		"the rest of a body closed since": {status: http.StatusPartialContent, closes: true, firstClosed: true},
+		"the one that failed, and the rest read to the end": {status: http.StatusPartialContent, whole: true},
+		"the answer that is not the rest":                   {status: http.StatusOK},
+		"the rest of a body closed since":                   {status: http.StatusPartialContent, closes: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -925,6 +939,10 @@ func TestABodyGivenUpIsClosed(t *testing.T) {
 					answered(test.status, 1000, rest, second),
 				},
 				before: func(nth int) {
+					if nth == 1 && !first.closed {
+						t.Error("the rest is asked for, and the body that failed is not closed")
+					}
+
 					if nth == 1 && test.closes {
 						_ = resp.Body.Close()
 					}
@@ -973,23 +991,294 @@ func TestABodyGivenUpIsClosed(t *testing.T) {
 				t.Fatalf("a read after that ended with %v", again)
 			}
 
-			if first.closed != test.firstClosed {
-				t.Fatalf("that the body that failed was closed is %v", first.closed)
-			}
-
-			if second.closed == test.whole {
-				t.Fatalf("that the second body was closed is %v", second.closed)
+			if first.closes != 1 || second.closes != 1 {
+				t.Fatalf("the two bodies were closed %d and %d times, and not once each", first.closes, second.closes)
 			}
 
 			if err = resp.Body.Close(); err != nil {
 				t.Fatal(err)
 			}
 
-			// And the one the caller was left with, when the caller closes.
-			if !first.closed || !second.closed {
-				t.Fatalf("after Close, that each body was closed is %v and %v", first.closed, second.closed)
+			// The caller's Close finds them closed.
+			if first.closes != 1 || second.closes != 1 {
+				t.Fatalf("after Close, the two bodies were closed %d and %d times, and not once each",
+					first.closes, second.closes)
 			}
 		})
+	}
+}
+
+// Under a base that carries one request at once, and has a request's place
+// back when its body is read to its end, fails a read or is closed: no rest
+// is asked for while the body in place holds the place its request needs.
+// The context ends in an hour of the bubble's clock, which is how long a
+// request that has no place waits for one.
+func TestTheBodyInPlaceIsOverBeforeTheRestIsAskedFor(t *testing.T) {
+	t.Parallel()
+
+	for name, sent := range map[string]int{
+		"a rest that ends where its range does": 1000,
+		"a rest that goes on past its range":    1500,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				// A thousand bytes of the content for each request, whatever it
+				// asks.
+				base := &canned{responses: []answer{
+					answered(http.StatusOK, 4000, tagged(),
+						&held{Reader: bytes.NewReader(content[:1000]), fails: io.ErrUnexpectedEOF}),
+				}}
+
+				var rests []*held
+
+				for from := 1000; from < 4000; from += 1000 {
+					rest := &held{Reader: bytes.NewReader(content[from : from+sent])}
+					rests = append(rests, rest)
+					base.responses = append(base.responses,
+						answered(http.StatusPartialContent, -1, ranged(from, from+999, "4000"), rest))
+				}
+
+				ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+				defer cancel()
+
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://origin.example/", http.NoBody)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				began := time.Now()
+
+				resp, err := resume.NewTransport(limit.Parallel(base, 1), quick(3)).RoundTrip(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				read, err := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+
+				if err != nil || !bytes.Equal(read, content[:4000]) {
+					t.Fatalf("read %d bytes and %v in %v, and not the content's 4000",
+						len(read), err, time.Since(began))
+				}
+
+				// Each is read to its own end when it has one where its range
+				// ends, of no byte past the range when it has not, and closed.
+				for nth, rest := range rests {
+					taken := sent - rest.Len()
+					if taken != 1000 || rest.ended != (sent == 1000) || rest.closes != 1 {
+						t.Fatalf("rest %d: %d bytes of it read, that it said its end is %v, closed %d times",
+							nth, taken, rest.ended, rest.closes)
+					}
+				}
+			})
+		})
+	}
+}
+
+// A body read to its end and not closed holds nothing of its base's: under
+// a base that carries one request at once, the next request is carried.
+func TestABodyReadToItsEndHoldsNothing(t *testing.T) {
+	t.Parallel()
+
+	for name, sent := range map[string]int{
+		"a body that ends where its length does": 2000,
+		"a body that goes on past its length":    3000,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				first := &held{Reader: bytes.NewReader(content[:sent])}
+
+				base := &canned{responses: []answer{
+					answered(http.StatusOK, 2000, tagged(), first),
+					answered(http.StatusOK, 2000, tagged(), &held{Reader: bytes.NewReader(content[:2000])}),
+				}}
+
+				transport := resume.NewTransport(limit.Parallel(base, 1), quick(3))
+
+				req, err := http.NewRequestWithContext(
+					t.Context(),
+					http.MethodGet,
+					"http://origin.example/",
+					http.NoBody,
+				)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				resp, err := transport.RoundTrip(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				read, err := io.ReadAll(resp.Body)
+				if err != nil || !bytes.Equal(read, content[:2000]) {
+					t.Fatalf("read %d bytes and %v, and not the content's 2000", len(read), err)
+				}
+
+				// Read to its own end when it has one where its length ends,
+				// and of no byte past the length when it has not.
+				if taken := sent - first.Len(); taken != 2000 || first.ended != (sent == 2000) {
+					t.Fatalf("%d bytes of the body were read, and that it said its end is %v", taken, first.ended)
+				}
+
+				// An hour of the bubble's clock, which a request with no place
+				// waits out.
+				ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
+				defer cancel()
+
+				next, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://origin.example/", http.NoBody)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				began := time.Now()
+
+				again, err := transport.RoundTrip(next)
+				if err != nil {
+					t.Fatalf("the next request failed after %v: %v", time.Since(began), err)
+				}
+
+				_ = again.Body.Close()
+
+				// The caller's Close finds it closed.
+				err = resp.Body.Close()
+				if err != nil || first.closes != 1 {
+					t.Fatalf("Close said %v, and the body was closed %d times", err, first.closes)
+				}
+			})
+		})
+	}
+}
+
+// pieces answers as a server that gives less than it is asked: size bytes
+// of data and a dropped connection first, under the length of all of it,
+// then for each request for the rest the size bytes from the byte asked,
+// or what is left, as the range they are. With late a rest says no length
+// and ends a moment after its last byte, as a body in chunks may: no read
+// has that byte and the end together, and the moment is longer than the 50
+// milliseconds net/http's transport gives a body closed before its end to
+// reach it.
+func pieces(data []byte, size int, late bool) http.HandlerFunc {
+	return func(writer http.ResponseWriter, req *http.Request) {
+		first, ranged := strings.CutPrefix(req.Header.Get("Range"), "bytes=")
+		if !ranged {
+			file(data, tagged(), size)(writer, req)
+
+			return
+		}
+
+		start, err := strconv.Atoi(strings.TrimSuffix(first, "-"))
+		if err != nil || start >= len(data) {
+			writer.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+
+			return
+		}
+
+		end := min(start+size, len(data))
+
+		writer.Header().Set("ETag", strong)
+		writer.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end-1, len(data)))
+
+		if !late {
+			writer.Header().Set("Content-Length", strconv.Itoa(end-start))
+		}
+
+		writer.WriteHeader(http.StatusPartialContent)
+		_, _ = writer.Write(data[start:end])
+
+		if late {
+			_ = http.NewResponseController(writer).Flush()
+
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+}
+
+// download reads through transport the whole of what the server at address
+// gives in pieces, within ten seconds, and returns the protocol it came
+// over: without a place or a connection for a request for the rest, the
+// read lasts as long as its context.
+func download(t *testing.T, transport http.RoundTripper, address string, want []byte) string {
+	t.Helper()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	began := time.Now()
+
+	resp, err := transport.RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = resp.Body.Close() }()
+
+	read, err := io.ReadAll(resp.Body)
+	if err != nil || !bytes.Equal(read, want) {
+		t.Fatalf("read %d bytes and %v in %v, and not the content's %d", len(read), err, time.Since(began), len(want))
+	}
+
+	return resp.Proto
+}
+
+// Over HTTP/2 a body says its end in a read of its own, after the one that
+// has its last byte, and net/http's server names a shorter range as any
+// does: with one place under it, each request for the rest has it.
+func TestOverOnePlaceOverHTTP2(t *testing.T) {
+	t.Parallel()
+
+	whole := content[:5000]
+
+	server := httptest.NewUnstartedServer(pieces(whole, 1000, false))
+	server.EnableHTTP2 = true
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	transport := resume.NewTransport(limit.Parallel(server.Client().Transport, 1), quick(5))
+
+	if proto := download(t, transport, server.URL, whole); proto != "HTTP/2.0" {
+		t.Fatalf("the answer came over %s", proto)
+	}
+}
+
+// Over HTTP/1.1 and a net/http transport that has one connection for a
+// host, a rest in chunks ends after its last byte: each request for the
+// rest has a connection, and it is the one the rest before it came on,
+// whose body was read to its own end.
+func TestOverOneConnectionForAHost(t *testing.T) {
+	t.Parallel()
+
+	whole := content[:5000]
+
+	var made atomic.Int32
+
+	server := httptest.NewUnstartedServer(pieces(whole, 1250, true))
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			made.Add(1)
+		}
+	}
+	server.Start()
+	t.Cleanup(server.Close)
+
+	base := &http.Transport{MaxConnsPerHost: 1}
+	t.Cleanup(base.CloseIdleConnections)
+
+	download(t, resume.NewTransport(base, quick(5)), server.URL, whole)
+
+	// One for the first answer, which the server dropped, and one for the
+	// three rests.
+	if got := made.Load(); got != 2 {
+		t.Fatalf("the server had %d connections, and not 2", got)
 	}
 }
 
@@ -1318,6 +1607,123 @@ func TestWhatIsNotCarriedOn(t *testing.T) {
 				t.Fatalf("the server was asked %d times: %v", len(got), got)
 			}
 		})
+	}
+}
+
+// A request an http.RoundTripper is not owed, with no URL or no header map,
+// is the base's to refuse; when the base answers it, the answer is the
+// base's own, and nothing is asked for a body of it that fails.
+func TestARequestNotInitializedIsTheBases(t *testing.T) {
+	t.Parallel()
+
+	for name, strip := range map[string]func(*http.Request){
+		"no URL":        func(req *http.Request) { req.URL = nil },
+		"no header map": func(req *http.Request) { req.Header = nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			first := &held{Reader: bytes.NewReader(content[:1000]), fails: io.ErrUnexpectedEOF}
+
+			base := &canned{responses: []answer{
+				answered(http.StatusOK, 2000, tagged(), first),
+				answered(http.StatusPartialContent, 1000, ranged(1000, 1999, "2000"),
+					&held{Reader: bytes.NewReader(content[1000:2000])}),
+			}}
+
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://origin.example/", http.NoBody)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			strip(req)
+
+			resp, err := resume.NewTransport(base, quick(3)).RoundTrip(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			defer func() { _ = resp.Body.Close() }()
+
+			if resp.Body != first {
+				t.Fatalf("the body is a %T, and not the base's own", resp.Body)
+			}
+
+			read, err := io.ReadAll(resp.Body)
+			if !errors.Is(err, io.ErrUnexpectedEOF) || len(read) != 1000 || base.given != 1 {
+				t.Fatalf("read %d bytes and %v after %d requests, and not the first 1000, the read's error and 1",
+					len(read), err, base.given)
+			}
+		})
+	}
+}
+
+// closing is a body that runs a function of the test's as it is closed.
+type closing struct {
+	*held
+
+	then func()
+}
+
+func (c closing) Close() error {
+	c.then()
+
+	return c.held.Close()
+}
+
+// A context that is done when the wait ends is the error of the wait, and
+// no request for the rest, whichever of the two the body saw end first.
+// Here they end together with no clock to tell them apart: the body that
+// failed is closed once the context was looked at, before the wait, and
+// its Close cancels the context; the wait is of no time. Of a timer that
+// has fired and a context that is done a select takes either, evenly: a
+// body that looks at the context there and not after it asks for the rest
+// in half the rounds, and passes 64 of them once in 2^64 runs.
+func TestAContextDoneAsTheWaitEnds(t *testing.T) {
+	t.Parallel()
+
+	// Three quarters of a nanosecond at least, and less than one.
+	waits := retry.Options{Backoff: time.Nanosecond, MaxBackoff: time.Nanosecond}
+
+	if wait, _ := waits.Delay(1, nil); wait != 0 {
+		t.Fatalf("the wait before the request for the rest is %v, and these rounds are of a wait of no time", wait)
+	}
+
+	options := resume.Options{Retries: 1, Backoff: waits.Backoff, MaxBackoff: waits.MaxBackoff}
+
+	for round := range 64 {
+		ctx, cancel := context.WithCancel(t.Context())
+
+		base := &canned{responses: []answer{
+			answered(http.StatusOK, 2000, tagged(), closing{
+				held: &held{Reader: bytes.NewReader(content[:1000]), fails: io.ErrUnexpectedEOF},
+				then: cancel,
+			}),
+			answered(http.StatusPartialContent, 1000, ranged(1000, 1999, "2000"),
+				&held{Reader: bytes.NewReader(content[1000:2000])}),
+		}}
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://origin.example/", http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		resp, err := resume.NewTransport(base, options).RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		read, err := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+
+		cancel()
+
+		if !errors.Is(err, context.Canceled) || !errors.Is(err, io.ErrUnexpectedEOF) ||
+			len(read) != 1000 || base.given != 1 {
+			t.Fatalf("round %d: read %d bytes and %v after %d requests; "+
+				"want the first 1000, the context's error with the read's, and 1",
+				round, len(read), err, base.given)
+		}
 	}
 }
 

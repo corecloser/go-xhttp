@@ -79,7 +79,7 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		validator: validator,
 		ctx:       ctx,
 		cancel:    cancel,
-		current:   resp.Body,
+		current:   &once{ReadCloser: resp.Body},
 		// A length net/http does not know is below zero.
 		total: resp.ContentLength,
 		until: resp.ContentLength,
@@ -100,8 +100,9 @@ func (t *transport) CloseIdleConnections() {
 func resumable(req *http.Request, resp *http.Response) (string, bool) {
 	if req.Method != "" && req.Method != http.MethodGet ||
 		req.Body != nil && req.Body != http.NoBody ||
-		// A request for the rest is the caller's with two headers more.
-		req.Header == nil {
+		// A request for the rest is the caller's with two headers more, and
+		// its record names the host of its URL.
+		req.URL == nil || req.Header == nil {
 		return "", false
 	}
 
@@ -211,7 +212,10 @@ func (b *body) Read(into []byte) (int, error) {
 		// goes on to say.
 		whole := b.reached == b.total
 
-		if err == nil && !whole {
+		// The end is the next read's when this one has bytes: the body in
+		// place may take its time to say its own, and they are not kept
+		// for it.
+		if err == nil && (read > 0 || !whole) {
 			return read, nil
 		}
 
@@ -222,6 +226,12 @@ func (b *body) Read(into []byte) (int, error) {
 		// With no length to hold it to, a body ends where it says.
 		case whole, ended && b.total < 0:
 			b.over = io.EOF
+
+			// Closed here and not left to the caller: a body read to the
+			// end and not closed keeps what its base gives back at a
+			// body's end, a connection or a place, when it has yet to say
+			// its own.
+			b.shut()
 		case ended:
 			b.over = b.carryOn(io.ErrUnexpectedEOF)
 		default:
@@ -267,10 +277,27 @@ func (b *body) take(into []byte) (int, error) {
 
 	left := b.until - b.reached
 	if left == 0 && len(into) > 0 {
+		// One read more, of no byte: a body that has given all it named
+		// says its end to it, and its base has the connection back whole.
+		// It takes nothing of what a body goes on to send, which is not
+		// the content's and has no bound, and it waits as any read does
+		// for a body that says nothing yet.
+		_, _ = current.Read(into[:0])
+
 		return 0, io.EOF
 	}
 
 	return current.Read(into[:min(int64(len(into)), left)]) //nolint:wrapcheck // the base's own, unchanged
+}
+
+// shut closes the body in place: the one whose rest is asked for, and the
+// one read to the content's end.
+func (b *body) shut() {
+	b.mutex.Lock()
+	current := b.current
+	b.mutex.Unlock()
+
+	_ = current.Close()
 }
 
 // carryOn puts the body of the rest in place of the one whose read failed
@@ -290,6 +317,12 @@ func (b *body) carryOn(cause error) error {
 
 		slog.LogAttrs(b.ctx, slog.LevelDebug, "resuming an HTTP response's body",
 			b.said(slog.Int("retry", b.asked), slog.Duration("wait", wait), slog.Any("error", cause))...)
+
+		// Before the wait and the request, not once the rest is there: a
+		// base that carries so many requests at once, or has so many
+		// connections for a host, would have the request for the rest wait
+		// for what the body in place holds.
+		b.shut()
 
 		if stopped := sleep(b.ctx, wait); stopped != nil {
 			// Closed by the caller, who is owed nothing more than the
@@ -353,24 +386,36 @@ func (b *body) rest() *http.Request {
 	return sent
 }
 
-// replace puts next in place of the body that failed, which it closes. It
-// is false, and next is not taken, when the body was closed meanwhile.
+// replace puts next in place of the body that failed, which is closed
+// already. It is false, and next is not taken, when the body was closed
+// meanwhile.
 func (b *body) replace(next io.ReadCloser) bool {
 	b.mutex.Lock()
+	defer b.mutex.Unlock()
 
 	if b.closed {
-		b.mutex.Unlock()
-
 		return false
 	}
 
-	failed := b.current
-	b.current = next
-	b.mutex.Unlock()
-
-	_ = failed.Close()
+	b.current = &once{ReadCloser: next}
 
 	return true
+}
+
+// once is a body in place, which the read that is done with it closes and
+// the caller's Close after it: the base's own is closed once, and each is
+// given what that said.
+type once struct {
+	io.ReadCloser
+
+	closing sync.Once
+	err     error
+}
+
+func (o *once) Close() error {
+	o.closing.Do(func() { o.err = o.ReadCloser.Close() })
+
+	return o.err
 }
 
 // continues reports a response that is the rest of the content from the
@@ -458,15 +503,18 @@ func release(resp *http.Response) {
 	}
 }
 
-// sleep waits, or returns why the context ended first.
+// sleep waits, and returns why the context is done by the end of the wait,
+// when it is.
 func sleep(ctx context.Context, wait time.Duration) error {
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 
 	select {
 	case <-timer.C:
-		return nil
 	case <-ctx.Done():
-		return context.Cause(ctx) //nolint:wrapcheck // the context's own error, which the caller wraps
 	}
+
+	// Asked after the select, whichever case it took: of a wait and a
+	// context that end together it takes either.
+	return context.Cause(ctx) //nolint:wrapcheck // the context's own error, which the caller wraps
 }

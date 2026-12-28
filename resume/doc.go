@@ -20,8 +20,9 @@
 // The response to a GET, answered 200, that names what it is with a strong
 // validator of RFC 9110: an ETag that is not weak, or, when it has no ETag
 // at all, a Last-Modified at least a second before its Date (section
-// 8.8.2.2). The request has no body, no Range and no If-Range of its own,
-// and the response declares no trailer and does not say Accept-Ranges:
+// 8.8.2.2). The request has the URL and the header map an
+// http.RoundTripper is owed, and no body, no Range and no If-Range of its
+// own, and the response declares no trailer and does not say Accept-Ranges:
 // none.
 //
 // Any other response is the base's, body included, untouched: nothing of
@@ -60,6 +61,14 @@
 // body ends where it says it does, and the end is io.EOF itself: an error
 // that wraps it is a failure.
 //
+// The body in place is closed before its rest is asked for, and when a read
+// reports the content's end: what its base gives back at a body's end, a
+// connection or one place of so many, is free for the request for the rest,
+// and for the caller's next whether the caller closes or not. One that has
+// given all it named is read once more first, for no byte, so that it may
+// say its own end and leave its connection whole; that read waits as any
+// does.
+//
 // Anything else ends it, and the read fails with the error of the read
 // that failed: the content changed, the server does not serve ranges, or
 // it answered with another status. Nothing is spliced and nothing starts
@@ -85,7 +94,8 @@
 // Each waits first: from [Options.Backoff], doubled each time up to
 // [Options.MaxBackoff], drawn as package retry draws its own. The wait is
 // made within the read, which a done context ends: the error is then the
-// context's, and wraps the read's. Closing the body ends it too.
+// context's, and wraps the read's, and so it is of a context that is done
+// as the wait ends, with nothing asked. Closing the body ends it too.
 //
 // A request for the rest is a log/slog record at the debug level, with the
 // method, the host, the byte reached and the read's error. So is one that
