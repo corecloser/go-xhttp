@@ -69,7 +69,7 @@ package xhttp_test
 //     Formatter) and where it reads the fields itself (a value in an
 //     unexported field), and so through log/slog and encoding/json;
 //   - no transport carries a request that a redirect leads to from https
-//     to another scheme, whatever client follows it and whatever Cleartext
+//     to another scheme, whatever http.Client follows it and whatever Cleartext
 //     says (net/http, Request.Response: "the redirect response which caused
 //     this request to be created"); a client from NewClient follows ten
 //     redirects and no more; both are ErrRedirect;
