@@ -97,10 +97,11 @@
 //
 // One case is an error of this package's making. A response that is to be
 // retried is closed before the wait, and what the server had yet to send of
-// it is not read; when the request's context is cancelled during that wait
-// there is no answer left to give, and the error is the context's. It wraps
-// the attempt's error when the attempt had failed, and names the status when
-// it had been answered.
+// it is not read; when the request's context is done by the end of that
+// wait, cancelled during it or as it ends, there is no answer left to give
+// and no attempt is made: the error is the context's. It wraps the attempt's
+// error when the attempt had failed, and names the status when it had been
+// answered.
 //
 // # Waiting
 //

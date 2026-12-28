@@ -564,17 +564,20 @@ func After(header http.Header) (wait time.Duration, asked bool) {
 	return max(time.Until(date), 0), true
 }
 
-// sleep waits, or returns why the context ended first.
+// sleep waits, and returns why the context is done by the end of the wait,
+// when it is.
 func sleep(ctx context.Context, wait time.Duration) error {
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 
 	select {
 	case <-timer.C:
-		return nil
 	case <-ctx.Done():
-		return context.Cause(ctx) //nolint:wrapcheck // the context's own error, which the caller wraps
 	}
+
+	// Asked after the select, whichever case it took: of a wait and a
+	// context that end together it takes either.
+	return context.Cause(ctx) //nolint:wrapcheck // the context's own error, which the caller wraps
 }
 
 // interrupted is the error of a request whose context ended while it waited
