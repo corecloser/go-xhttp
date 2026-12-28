@@ -33,7 +33,9 @@
 //     begun, and the read of a response body that gets no byte
 //     ([Config.StallTimeout]);
 //   - waits 30 seconds for a connection and 10 for the TLS handshake, and
-//     closes an HTTP/2 connection that answers no ping. A handshake that
+//     closes an HTTP/2 connection that answers no ping. It keeps at most
+//     100 connections to a host, and a request past them waits for one
+//     with no limit but its context. A handshake that
 //     runs out of its 10 seconds fails as a timeout, a net.Error that says
 //     so, and not as the error of the request's context, which has not
 //     ended. The exchange as a
@@ -89,9 +91,12 @@
 // transport's, and the connection is the caller's once the handshake is
 // done.
 //
-// A transport carries no request that a redirect leads to from https to
-// anything else, whatever client follows the redirect, and a client from
-// [NewClient] follows at most ten: both are [ErrRedirect]. A request that a
+// A transport carries no request that a redirect leads an http.Client to
+// from https to anything else, whatever that client's CheckRedirect, and a
+// client from [NewClient] follows at most ten: both are [ErrRedirect]. A
+// redirect is known by the request net/http makes for it: a program that
+// reads a Location and asks again with a request of its own has made a new
+// request, and is held to nothing here. A request that a
 // redirect leads to tells its server nothing of the address the redirect
 // came from: a Referer that names that address is not sent, the one
 // net/http's client writes on its own and one a caller set to the same value

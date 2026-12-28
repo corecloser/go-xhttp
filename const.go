@@ -22,8 +22,10 @@ const (
 	// read by a quantum computer, whenever there is one. No exchange on a
 	// curve of 256 bits alone is in it.
 	Classical
-	// Legacy is TLS as Go defaults it, 1.2 and every key exchange Go has
-	// included, for a server that has nothing better.
+	// Legacy is TLS as Go defaults it, 1.2 and the key exchanges Go offers
+	// unasked included, for a server that has nothing better. Go has
+	// exchanges it offers to nobody that does not ask, ML-KEM-1024 alone
+	// among them: no level offers those.
 	Legacy
 	// Obsolete is Legacy and, as well, the RSA key exchange of TLS 1.2
 	// with AES-GCM, which Go offers to nobody that does not ask for it: for

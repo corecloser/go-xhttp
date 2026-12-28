@@ -5,7 +5,7 @@ package xhttp_test
 //     a redirect, the address of the request before, when the request has
 //     none (net/http, Client: "The Client will ... add the Referer header
 //     from the most recent request URL to the new one"); no transport sends
-//     that one, whatever client follows the redirect, at any step of a
+//     that one, whatever http.Client follows the redirect, at any step of a
 //     chain, and whether or not the address had a user;
 //   - a Referer the caller set to that same address, on its request or in
 //     its own redirect policy, is not sent either: nothing tells it from
