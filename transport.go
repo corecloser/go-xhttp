@@ -317,6 +317,10 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp.Request = req
 
 	switch stream, switched := resp.Body.(io.ReadWriteCloser); {
+	case resp.Body == http.NoBody:
+		// Nothing is left to read, and a caller leaves what has no body as it
+		// is: nothing would ever let go of the request.
+		cancel(nil)
 	case switched && resp.StatusCode == http.StatusSwitchingProtocols:
 		// The connection is the caller's from here, and a quiet connection
 		// is not a stalled body.
