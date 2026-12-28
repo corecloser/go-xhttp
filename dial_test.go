@@ -11,14 +11,21 @@ package xhttp_test
 //     returned;
 //   - nothing is dialed when it is offline, for an address that is not the
 //     pinned server's or that has no host, or over a network that is not TCP;
+//     over "tcp4" and "tcp6" it dials an address of that family, and no
+//     other;
+//   - its context bounds the connecting and the handshake, and nothing of
+//     the connection once it is returned;
 //   - a handshake that fails with no name of its own is ErrHandshakeRefused,
 //     but one the network ended, which is ErrHandshakeInterrupted, and one
 //     the context ended;
 //   - a server that refuses the client's certificate is ErrIdentityRefused:
 //     of DialContext with TLS 1.2, of a read with TLS 1.3, which the
 //     *tls.Conn inside leaves as crypto/tls words it;
-//   - a connection made with an Identity ends with its certificate, in
-//     ErrExpired;
+//   - a connection made with an Identity ends with its certificate, and
+//     one made under an Authority with the server's, in ErrExpired;
+//   - net/smtp, which tells TLS by the type *tls.Conn, authenticates over
+//     the Conn field of the connection, and not over the connection;
+//   - a Dialer is safe for concurrent use;
 //   - NewDialer panics on what a Config says of requests, and on what a
 //     Config cannot say together.
 
@@ -32,8 +39,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
+	"net/smtp"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -417,6 +427,348 @@ func TestADialerDialsNothingItIsNotToReach(t *testing.T) {
 
 	if made := server.connections.Load(); made != 0 {
 		t.Errorf("the server was connected to %d times, want never", made)
+	}
+}
+
+// speakAt6 is speak at this host's IPv6 loopback address, for a server that
+// says nothing and keeps the count of its clients alone; the test is
+// skipped on a host that has no such address.
+func speakAt6(t *testing.T, config *tls.Config) *spoken {
+	t.Helper()
+
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp6", "[::1]:0")
+	if err != nil {
+		t.Skipf("this host listens at no IPv6 loopback address: %v", err)
+	}
+
+	t.Cleanup(func() { _ = listener.Close() })
+
+	made := &spoken{address: listener.Addr().String()}
+
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+
+			made.connections.Add(1)
+
+			go func() {
+				defer func() { _ = conn.Close() }()
+
+				_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
+
+				secured := tls.Server(conn, config)
+				if secured.HandshakeContext(t.Context()) == nil {
+					_, _ = io.Copy(io.Discard, secured)
+				}
+			}()
+		}
+	}()
+
+	return made
+}
+
+// TestADialerDialsOverTheNetworkItIsGiven: over "tcp4" a server at an IPv4
+// address is reached, over "tcp6" one at an IPv6 address, and over "tcp"
+// either; an address of the other family is not dialed.
+func TestADialerDialsOverTheNetworkItIsGiven(t *testing.T) {
+	t.Parallel()
+
+	certificate, roots := rooted(t, nil)
+	dialer := xhttp.NewDialer(xhttp.Config{Roots: roots})
+
+	for _, row := range []struct {
+		network string
+		// six is set for a server at an IPv6 address.
+		six, reached bool
+	}{
+		{"tcp4", false, true},
+		{"tcp6", true, true},
+		{"tcp", false, true},
+		{"tcp", true, true},
+		{"tcp4", true, false},
+		{"tcp6", false, false},
+	} {
+		family := "IPv4"
+		if row.six {
+			family = "IPv6"
+		}
+
+		t.Run(row.network+" to an address of "+family, func(t *testing.T) {
+			t.Parallel()
+
+			start := speak
+			if row.six {
+				start = speakAt6
+			}
+
+			server := start(t, presents(certificate))
+
+			conn, err := dialer.DialContext(t.Context(), row.network, server.address)
+			if conn != nil {
+				defer func() { _ = conn.Close() }()
+			}
+
+			made := server.connections.Load()
+
+			if !row.reached {
+				if conn != nil || err == nil || sentinel(err) || made != 0 {
+					t.Errorf("a connection %v, %v, and %d to the server; want net's error and none", conn, err, made)
+				}
+
+				return
+			}
+
+			if err != nil || made != 1 {
+				t.Fatalf("%v, and %d connections to the server; want one", err, made)
+			}
+
+			// The family of the address the connection was made to.
+			remote, err := netip.ParseAddrPort(conn.RemoteAddr().String())
+			if err != nil || remote.Addr().Is6() != row.six {
+				t.Errorf("the connection is to %s, %v; want an address of %s", conn.RemoteAddr(), err, family)
+			}
+		})
+	}
+}
+
+// TestADialersContextBoundsNothingOfTheConnection: a context that ends once
+// DialContext has returned ends nothing: the connection is written to and
+// read from as before.
+func TestADialersContextBoundsNothingOfTheConnection(t *testing.T) {
+	t.Parallel()
+
+	certificate, roots := rooted(t, nil)
+	server := speak(t, presents(certificate))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	conn, err := xhttp.NewDialer(xhttp.Config{Roots: roots}).DialContext(ctx, "tcp", server.address)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	cancel()
+
+	// What watched the handshake for the context's end has had the time to
+	// act on it, were it still watching.
+	time.Sleep(100 * time.Millisecond)
+
+	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+
+	lines := bufio.NewReader(conn)
+
+	if greeting, readErr := lines.ReadString('\n'); readErr != nil || greeting != "none\n" {
+		t.Fatalf("under a context that has ended the server greeted %q, %v; want none", greeting, readErr)
+	}
+
+	const sent = "after the context\n"
+
+	if _, err = io.WriteString(conn, sent); err != nil {
+		t.Fatalf("a write under a context that has ended: %v", err)
+	}
+
+	if back, err := lines.ReadString('\n'); err != nil || back != sent {
+		t.Errorf("under a context that has ended the server sent back %q, %v; want what it was sent", back, err)
+	}
+}
+
+// shortly is when a certificate ends that a test of a connection waits for.
+// A certificate says its end to the second, so one that ends at shortly is
+// good for two seconds at least.
+func shortly() time.Time { return time.Now().Add(3 * time.Second) }
+
+// TestADialersConnectionEndsWithTheServersCertificate: under an Authority,
+// a read that waits past the end of the server's certificate fails with
+// ErrExpired, whatever deadline the connection was given, and so does a
+// write after it.
+func TestADialersConnectionEndsWithTheServersCertificate(t *testing.T) {
+	t.Parallel()
+
+	authority, vouches := vouching(t)
+	brief := issued(t, authority, func(template *x509.Certificate) { template.NotAfter = shortly() })
+	server := speak(t, presents(brief))
+
+	conn, err := xhttp.NewDialer(xhttp.Config{Authority: under(vouches, anyone)}).
+		DialContext(t.Context(), "tcp", server.address)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = conn.Close() }()
+
+	// A deadline past the end is no reprieve.
+	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+
+	lines := bufio.NewReader(conn)
+
+	if greeting, readErr := lines.ReadString('\n'); readErr != nil || greeting != "none\n" {
+		t.Fatalf("before its certificate ends the server greeted %q, %v; want none", greeting, readErr)
+	}
+
+	// Nothing more comes: the read waits until the certificate ends.
+	if _, err = lines.ReadString('\n'); !errors.Is(err, xhttp.ErrExpired) {
+		t.Errorf("a read that waited past the end of the server's certificate: %v, want ErrExpired", err)
+	}
+
+	if late := time.Since(brief.Leaf.NotAfter); late < 0 || late > 8*time.Second {
+		t.Errorf("the read ended %v after the server's certificate did", late)
+	}
+
+	if _, err = io.WriteString(conn, "late\n"); !errors.Is(err, xhttp.ErrExpired) {
+		t.Errorf("a write past the end of the server's certificate: %v, want ErrExpired", err)
+	}
+}
+
+// mail starts a server that speaks enough SMTP over TLS for a client to
+// authenticate, and counts the clients that did.
+func mail(t *testing.T, config *tls.Config) (string, *atomic.Int32) {
+	t.Helper()
+
+	var authenticated atomic.Int32
+
+	address := answeringEachConnection(t, func(conn net.Conn) {
+		secured := tls.Server(conn, config)
+		lines := bufio.NewReader(secured)
+
+		_, _ = io.WriteString(secured, "220 mail.test ESMTP\r\n")
+
+		for {
+			line, err := lines.ReadString('\n')
+			if err != nil {
+				return
+			}
+
+			answer := "250 done\r\n"
+
+			switch {
+			case strings.HasPrefix(line, "EHLO"):
+				answer = "250-mail.test\r\n250 AUTH PLAIN\r\n"
+			case strings.HasPrefix(line, "AUTH"):
+				authenticated.Add(1)
+
+				answer = "235 authenticated\r\n"
+			case strings.HasPrefix(line, "QUIT"):
+				answer = "221 closing\r\n"
+			}
+
+			if _, err = io.WriteString(secured, answer); err != nil {
+				return
+			}
+		}
+	})
+
+	return address, &authenticated
+}
+
+// TestNetSMTPAuthenticatesOverTheConnInside: net/smtp sends a password over
+// what it knows for TLS, a *tls.Conn, or to this host. Over the connection
+// a Dialer returns it sends none, and the server hears of none; over the
+// Conn field of that connection it authenticates.
+func TestNetSMTPAuthenticatesOverTheConnInside(t *testing.T) {
+	t.Parallel()
+
+	certificate, roots := rooted(t, nil)
+	address, authenticated := mail(t, presents(certificate))
+
+	// A name that is not this host's, to which net/smtp sends a password
+	// whatever the connection: the name is what net/smtp is told, and the
+	// address what is dialed.
+	const name = "mail.test"
+
+	for _, row := range []struct {
+		over   string
+		inside bool
+	}{
+		{"the connection", false},
+		{"the Conn field", true},
+	} {
+		conn, err := xhttp.NewDialer(xhttp.Config{Roots: roots}).DialContext(t.Context(), "tcp", address)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		made, is := conn.(*xhttp.Conn)
+		if !is || made.Conn == nil {
+			t.Fatalf("the connection is a %T, want an *xhttp.Conn around a *tls.Conn", conn)
+		}
+
+		_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+
+		given := conn
+		if row.inside {
+			given = made.Conn
+		}
+
+		client, err := smtp.NewClient(given, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = client.Auth(smtp.PlainAuth("", "someone", "a password", name))
+		_ = client.Close()
+
+		if heard := authenticated.Swap(0); (err == nil) != row.inside || (heard == 1) != row.inside {
+			t.Errorf("over %s: %v, and the server heard %d clients authenticate; want it %t",
+				row.over, err, heard, row.inside)
+		}
+	}
+}
+
+// TestADialerIsSafeForConcurrentUse: one Dialer makes many connections at
+// once, each with its own handshake and the certificate asked for it.
+func TestADialerIsSafeForConcurrentUse(t *testing.T) {
+	t.Parallel()
+
+	certificate, roots := rooted(t, nil)
+	authority, clients := vouching(t)
+	identity, serial := client(t, authority, tomorrow())
+
+	asking := presents(certificate)
+	asking.ClientAuth, asking.ClientCAs = tls.RequireAndVerifyClientCert, clients
+
+	server := speak(t, asking)
+
+	var asked atomic.Int32
+
+	dialer := xhttp.NewDialer(xhttp.Config{Roots: roots, Identity: func() (*tls.Certificate, error) {
+		asked.Add(1)
+
+		return identity, nil
+	}})
+
+	const many = 16
+
+	var group sync.WaitGroup
+
+	for range many {
+		group.Go(func() {
+			conn, err := dialer.DialContext(t.Context(), "tcp", server.address)
+			if err != nil {
+				t.Errorf("one of %d dials at once: %v", many, err)
+
+				return
+			}
+
+			defer func() { _ = conn.Close() }()
+
+			_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+
+			if greeting, err := bufio.NewReader(conn).ReadString('\n'); err != nil || greeting != serial+"\n" {
+				t.Errorf("one of %d connections made at once was greeted %q, %v; want %s", many, greeting, err, serial)
+			}
+		})
+	}
+
+	group.Wait()
+
+	if times, made := asked.Load(), server.connections.Load(); times != many || made != many {
+		t.Errorf("%d dials at once asked for the certificate %d times, for %d connections", many, times, made)
 	}
 }
 

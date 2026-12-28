@@ -22,8 +22,11 @@ package limit_test
 //   - a request that waits gives up when its context is done, and one whose
 //     context is done already does not wait: the error is the context's
 //     cause, says what was not given, and is a timeout when a deadline ended
-//     the wait (net/url, Error.Timeout; os.IsTimeout), the base never sees
-//     the request,
+//     the wait (net/url, Error.Timeout; os.IsTimeout), the Timeout of an
+//     http.Client included, which is counted from when the request was made
+//     (net/http, Client.Timeout: "The Client cancels requests to the
+//     underlying Transport as if the Request's Context ended"), the base
+//     never sees the request,
 //     its body is closed ("RoundTrip must always close the body, including
 //     on errors"), and no turn and no place is lost to it;
 //   - under retry's transport every attempt is spaced, and around it a place
@@ -1219,6 +1222,58 @@ func TestADeadlineThatEndsAWaitIsATimeout(t *testing.T) {
 				})
 			})
 		}
+	}
+}
+
+// TestAClientsTimeoutEndsAWait: the Timeout of an http.Client counts the
+// wait: a request that waits for its turn, or for a place, fails when that
+// time is up, counted from when it was made, as a timeout, and the base is
+// never given it.
+func TestAClientsTimeoutEndsAWait(t *testing.T) {
+	t.Parallel()
+
+	for name, limited := range map[string]func(base http.RoundTripper) http.RoundTripper{
+		"Spaced":   func(base http.RoundTripper) http.RoundTripper { return limit.Spaced(base, time.Hour) },
+		"Parallel": func(base http.RoundTripper) http.RoundTripper { return limit.Parallel(base, 1) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			synctest.Test(t, func(t *testing.T) {
+				stand := &standIn{}
+				client := &http.Client{Transport: limited(stand), Timeout: time.Minute}
+
+				// The turn, and the place, are taken: the next waits.
+				holding := send(t.Context(), client.Transport, http.MethodGet, http.NoBody)
+
+				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://server.test/", http.NoBody)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				start := time.Now()
+
+				resp, err := client.Do(req)
+				if resp != nil {
+					_ = resp.Body.Close()
+				}
+
+				refused, found := errors.AsType[*url.Error](err)
+				if !found || !refused.Timeout() || !os.IsTimeout(err) || !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("the wait ended in %v, want the client's timeout", err)
+				}
+
+				if waited := time.Since(start); waited != client.Timeout {
+					t.Errorf("the wait ended after %v, under a client that gives a request %v", waited, client.Timeout)
+				}
+
+				if given := stand.count(); given != 1 {
+					t.Errorf("the base was given %d requests, want the one that holds the turn, or the place", given)
+				}
+
+				closed(t, holding)
+			})
+		})
 	}
 }
 

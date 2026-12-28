@@ -15,7 +15,10 @@ package xhttp_test
 //     replaced are the ones the next connection is held to. A nil pool
 //     vouches for no server;
 //   - the second function is handed the URI of a certificate that passed
-//     all the rest, and of no other;
+//     all the rest, and of no other. It is asked before the server has
+//     shown that it holds the certificate's key: of a server that presents
+//     a certificate of the authority without its key, which then completes
+//     no handshake;
 //   - a URI that does not read back as the certificate writes it (net/url
 //     keeps no "#" that nothing follows, writes a scheme in lower case and
 //     escapes a space) is refused before the function is asked: what it is
@@ -435,6 +438,56 @@ func TestAURITheProgramRefuses(t *testing.T) {
 
 	if heard := server.requests.Load(); heard != 0 {
 		t.Errorf("the server heard %d requests", heard)
+	}
+}
+
+// TestTheProgramIsAskedBeforeTheServerProvesItsKey: a server that presents
+// a certificate of the authority and holds another key is one the program
+// is asked about, once, and then completes no handshake: the error is the
+// handshake's, and not the authority's. With TLS 1.3, and with TLS 1.2.
+func TestTheProgramIsAskedBeforeTheServerProvesItsKey(t *testing.T) {
+	t.Parallel()
+
+	authority, roots := vouching(t)
+	certificate, another := issued(t, authority, nil), issued(t, authority, nil)
+
+	// A certificate of the authority, and the key of another.
+	keyless := tls.Certificate{
+		Certificate: certificate.Certificate, Leaf: certificate.Leaf, PrivateKey: another.PrivateKey,
+	}
+
+	for name, version := range map[string]uint16{"TLS 1.3": tls.VersionTLS13, "TLS 1.2": tls.VersionTLS12} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server := serve(t, keyless, 1, func(config *tls.Config) {
+				config.MinVersion, config.MaxVersion = version, version
+			}, nil)
+
+			var asked atomic.Int32
+
+			through := xhttp.NewClient(xhttp.Config{
+				TLS: xhttp.Legacy,
+				Authority: under(roots, func(*url.URL) error {
+					asked.Add(1)
+
+					return nil
+				}),
+			})
+
+			_, err := ask(t, through, server.address)
+			if !errors.Is(err, xhttp.ErrHandshakeRefused) || errors.Is(err, xhttp.ErrAuthorityMismatch) {
+				t.Errorf("a server without the key: %v, want ErrHandshakeRefused and no ErrAuthorityMismatch", err)
+			}
+
+			if times := asked.Load(); times != 1 {
+				t.Errorf("the program was asked %d times about a server that proved nothing, want once", times)
+			}
+
+			if heard := server.requests.Load(); heard != 0 {
+				t.Errorf("a server without the key heard %d requests", heard)
+			}
+		})
 	}
 }
 
