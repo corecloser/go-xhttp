@@ -135,8 +135,8 @@
 //   - [ErrCredential]: [NewCredential] was given what would not arrive as
 //     it is, or could never match. Fix the argument the error names.
 //   - [ErrPin]: [NewPin] was given what is no host, or no SHA-256
-//     fingerprint, or [NewKeyPin] what is no host, no key, or a key no
-//     certificate can hold. Fix the argument the error names.
+//     fingerprint, or [NewKeyPin] what is no host, no key, or a key of a
+//     type no TLS certificate has. Fix the argument the error names.
 //   - [ErrPinMismatch]: what a pinned transport met is not the pinned
 //     server. Either the request is for another host, and was not sent, or
 //     the server presents another certificate than the pinned one, or one

@@ -59,7 +59,7 @@ var (
 	ErrCredential = errors.New("not a credential")
 	// ErrPin is the error of [NewPin] for what is no host, or no SHA-256
 	// fingerprint, and of [NewKeyPin] for what is no host, for no key, and
-	// for a key no certificate can hold.
+	// for a key of a type no TLS certificate has.
 	ErrPin = errors.New("not a pin")
 	// ErrPinMismatch is the error of a transport that has a [Pin] when what
 	// it meets is not the pinned server: a request for another host, which
