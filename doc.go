@@ -35,7 +35,13 @@
 //   - waits 30 seconds for a connection and 10 for the TLS handshake, and
 //     closes an HTTP/2 connection that answers no ping. It keeps at most
 //     100 connections to a host, and a request past them waits for one
-//     with no limit but its context. A handshake that
+//     with no limit but its context. A proxy has 20 seconds, from the
+//     connection to it, for the one it opens to the server, whatever
+//     [Config.StallTimeout] is: the request fails with [ErrStalled] when
+//     the proxy has not opened it by then, and with
+//     [ErrHandshakeInterrupted] when it has and the TLS handshake with the
+//     server is not done. One that is done, and that no request has taken
+//     by then, is closed. A handshake that
 //     runs out of its 10 seconds fails as a timeout, a net.Error that says
 //     so, and not as the error of the request's context, which has not
 //     ended. The exchange as a
@@ -127,7 +133,9 @@
 //     a hello that offers nothing it has, and a weaker [TLSLevel] may
 //     reach it.
 //   - [ErrStalled]: the server went silent, in the middle of the request,
-//     before its response, or in the middle of its body. What was read of a
+//     before its response, or in the middle of its body; or a proxy did,
+//     before it opened the connection to the server, and the error names
+//     the proxy. What was read of a
 //     body is the caller's, and so is asking for the rest.
 //   - [ErrRedirect]: a redirect was not followed: it led from https to
 //     another scheme, or it was one too many.
