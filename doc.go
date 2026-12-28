@@ -119,7 +119,8 @@
 //     changes and a weaker [TLSLevel] may. It is no word on who answered:
 //     whoever is on the path can end a handshake, and under a [Pin] this is
 //     also how a server ends that presents the pinned certificate and does
-//     not hold its key.
+//     not hold its key. So does a server that presents a certificate
+//     crypto/x509 cannot read, however that server is known.
 //   - [ErrHandshakeInterrupted]: the TLS handshake did not end, and it is
 //     the connection that ended it, closed or reset, or the ten seconds a
 //     handshake is given. Ask again: a network that failed may pass. When

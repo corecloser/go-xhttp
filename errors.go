@@ -25,6 +25,13 @@ var (
 	// authenticated, and whoever is on the path can end one. Under a [Pin],
 	// a server that presents the pinned certificate and cannot prove it
 	// holds its key ends in it too, and not in [ErrPinMismatch].
+	// Two failures that are of the server's certificate end in it as well:
+	// a certificate crypto/x509 cannot read, the server's own or one it
+	// presents after it, and one whose key is of no type crypto/tls takes.
+	// crypto/tls reads what is presented before anything is asked of it,
+	// and gives those failures no type to tell them by. It is so however
+	// the server is known, a [Pin] to that very certificate included, and
+	// of [UnverifiedFingerprint]; no [TLSLevel] changes it.
 	// What a server says once the handshake is done is not in it.
 	ErrHandshakeRefused = errors.New("the TLS handshake failed")
 	// ErrHandshakeInterrupted is the error of a TLS handshake that did not
