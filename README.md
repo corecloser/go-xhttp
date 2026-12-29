@@ -435,4 +435,4 @@ The package docs hold the whole contract: `go doc go.farcloser.world/xhttp`,
 ## Developing
 
 Every workflow runs through `just`: `just lint`, `just test`, `just fix`;
-`just --list` shows the rest. The contributor rules are in `AGENTS.md`.
+`just --list` shows the rest.
