@@ -148,6 +148,70 @@ func TestABodyReadToItsEndHoldsNothing(t *testing.T) {
 	})
 }
 
+// TestAResponseWithNoBodyHoldsNothing: twenty responses that have no body,
+// to a HEAD, of no content, not modified, or of none sent, neither read nor
+// closed, leave no context of their requests behind, as under net/http's own
+// transport.
+func TestAResponseWithNoBodyHoldsNothing(t *testing.T) {
+	t.Parallel()
+
+	versions(t, func(t *testing.T, major int, serve func(http.Handler) (string, xhttp.Config)) {
+		t.Helper()
+
+		address, config := serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/204":
+				w.WriteHeader(http.StatusNoContent)
+			case "/304":
+				w.WriteHeader(http.StatusNotModified)
+			}
+		}))
+
+		unwatched := config
+		unwatched.StallTimeout = -1
+
+		for name, transport := range map[string]http.RoundTripper{
+			"net/http": &http.Transport{
+				TLSClientConfig:   &tls.Config{RootCAs: config.Roots, MinVersion: tls.VersionTLS13},
+				ForceAttemptHTTP2: true,
+			},
+			"xhttp, watched":     xhttp.NewTransport(config),
+			"xhttp, not watched": xhttp.NewTransport(unwatched),
+		} {
+			for _, ask := range [][2]string{
+				{http.MethodHead, "/"}, {http.MethodGet, "/204"}, {http.MethodGet, "/304"}, {http.MethodGet, "/"},
+			} {
+				parent := counting()
+
+				for range 20 {
+					req, err := http.NewRequestWithContext(parent, ask[0], address+ask[1], http.NoBody)
+					if err != nil {
+						t.Fatal(err)
+					}
+
+					resp, err := transport.RoundTrip(req) //nolint:bodyclose // left as it is: the test is of that
+					if err != nil {
+						t.Fatal(err)
+					}
+
+					if resp.ProtoMajor != major {
+						t.Fatalf("%s: the response came over HTTP/%d, want HTTP/%d", name, resp.ProtoMajor, major)
+					}
+				}
+
+				if left := parent.settles(); left != 0 {
+					t.Errorf("%s, %s %s: of 20 responses with no body, neither read nor closed, "+
+						"%d still hold a context of their request", name, ask[0], ask[1], left)
+				}
+			}
+
+			if closer, ok := transport.(interface{ CloseIdleConnections() }); ok {
+				closer.CloseIdleConnections()
+			}
+		}
+	})
+}
+
 // TestEveryWayOutLetsGoOfTheRequest: whatever a request ends in, an error
 // before any response, a body that stalls, a connection handed over, nothing
 // of it is held once the caller has done its part: read a body to an error,
