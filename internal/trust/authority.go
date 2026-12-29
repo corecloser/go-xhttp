@@ -5,6 +5,7 @@
 package trust
 
 import (
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/asn1"
@@ -155,10 +156,12 @@ func spelled(leaf *x509.Certificate) []string {
 	return written
 }
 
-// Leaf is a certificate's own, read when the program has not.
+// Leaf is the certificate a peer is shown, the first of the chain, read when
+// the program has not. A Leaf that is not that one is not taken for it:
+// crypto/tls sends the chain, whatever Leaf says.
 func Leaf(certificate *tls.Certificate) (*x509.Certificate, error) {
-	if certificate.Leaf != nil {
-		return certificate.Leaf, nil
+	if leaf := certificate.Leaf; leaf != nil && bytes.Equal(leaf.Raw, certificate.Certificate[0]) {
+		return leaf, nil
 	}
 
 	return x509.ParseCertificate(certificate.Certificate[0]) //nolint:wrapcheck // wrapped by both callers

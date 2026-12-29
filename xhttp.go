@@ -63,9 +63,11 @@ type Config struct {
 	// of itself to a server that asks for one. It is called at every TLS
 	// handshake, so a certificate that is renewed while the program runs is
 	// the one presented from then on, with no new transport. The key is the
-	// certificate's PrivateKey, a crypto.Signer: one kept in hardware does
-	// as well as one in memory. An error, or no certificate, fails the
-	// handshake with [ErrIdentity]; a server that refuses what it is given
+	// certificate's PrivateKey, a crypto.Signer whose Public is the key the
+	// certificate holds: one kept in hardware does as well as one in
+	// memory. An error, no certificate, or a certificate without that key,
+	// fails the handshake with [ErrIdentity], and the server is presented
+	// nothing; a server that refuses what it is given
 	// fails the request with [ErrIdentityRefused]. It is called by several
 	// goroutines at once, one for each connection being made, and is to be
 	// safe for that.

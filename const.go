@@ -31,7 +31,11 @@ const (
 	// with AES-GCM, which Go offers to nobody that does not ask for it: for
 	// a device whose server has no other. Such a session has no forward
 	// secrecy: whoever recorded it reads it the day they have the server's
-	// key. It is for a server known by a [Pin] and for no other:
+	// key. And a server that picks that exchange proves that it holds its
+	// key only as the handshake ends: a transport that has a
+	// [Config.Identity] has shown its certificate by then, to a server that
+	// presents the pinned certificate and does not hold its key as to the
+	// pinned one. It is for a server known by a [Pin] and for no other:
 	// [NewTransport] panics on a Config that names it without one.
 	Obsolete
 )

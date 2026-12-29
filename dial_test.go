@@ -189,6 +189,7 @@ func TestADialerReachesTheServerItsConfigKnows(t *testing.T) {
 	authority, vouches := vouching(t)
 	clientsAuthority, clients := vouching(t)
 	identity, serial := client(t, clientsAuthority, tomorrow())
+	misread, _ := client(t, clientsAuthority, tomorrow())
 
 	asking := presents(byRoots)
 	asking.ClientAuth, asking.ClientCAs = tls.RequireAndVerifyClientCert, clients
@@ -225,6 +226,17 @@ func TestADialerReachesTheServerItsConfigKnows(t *testing.T) {
 			server: asking,
 			config: func(string) xhttp.Config { return xhttp.Config{Roots: roots, Identity: always(identity)} },
 			host:   "127.0.0.1", want: serial,
+		},
+		// The key is held to the certificate presented, whatever was read as
+		// its Leaf.
+		"with an identity, and another certificate read for it": {
+			server: asking,
+			config: func(string) xhttp.Config {
+				return xhttp.Config{Roots: roots, Identity: always(&tls.Certificate{
+					Certificate: identity.Certificate, PrivateKey: identity.PrivateKey, Leaf: misread.Leaf,
+				})}
+			},
+			host: "127.0.0.1", want: serial,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

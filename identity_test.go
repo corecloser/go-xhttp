@@ -11,7 +11,11 @@ package xhttp_test
 //     kept is asked nothing;
 //   - its error, no certificate and one that cannot be read are ErrIdentity,
 //     which is no ErrHandshakeRefused, with the function's error in the
-//     chain, and the server hears nothing of the request;
+//     chain, and the server hears nothing of the request. So is a
+//     certificate whose PrivateKey is not a crypto.Signer of its own key
+//     (crypto, PublicKey: every public key of the standard library has an
+//     Equal), under roots and under a Pin alike, and the server is shown no
+//     certificate;
 //   - a server that refuses the certificate, or wants one from a transport
 //     that has none, is ErrIdentityRefused and no ErrHandshakeRefused,
 //     whether it says so after the handshake (RFC 8446, 4.4.2.4: the server
@@ -37,7 +41,9 @@ package xhttp_test
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
@@ -518,6 +524,136 @@ func TestAnIdentityThatFails(t *testing.T) {
 				}
 			})
 		})
+	}
+}
+
+// witness starts a TLS server of that version that asks each client for a
+// certificate and takes any. For each connection, once the handshake has
+// ended on its side however it ended, it tells how many certificates the
+// client showed it.
+func witness(t *testing.T, certificate tls.Certificate, version uint16) (string, <-chan int) {
+	t.Helper()
+
+	shown := make(chan int, 1)
+
+	address := answeringEachConnection(t, func(conn net.Conn) {
+		var seen int
+
+		secured := tls.Server(conn, &tls.Config{
+			Certificates: []tls.Certificate{certificate},
+			MinVersion:   version,
+			MaxVersion:   version,
+			ClientAuth:   tls.RequireAnyClientCert,
+			VerifyPeerCertificate: func(presented [][]byte, _ [][]*x509.Certificate) error {
+				seen += len(presented)
+
+				return nil
+			},
+		})
+
+		// Its error is the client's to tell.
+		_ = secured.HandshakeContext(t.Context())
+
+		select {
+		case shown <- seen:
+		case <-t.Context().Done():
+		}
+	})
+
+	return address, shown
+}
+
+// unpresented fails the test unless err is ErrIdentity and no refusal, of a
+// handshake whose server tells on shown that it was shown no certificate.
+func unpresented(t *testing.T, name string, err error, shown <-chan int) {
+	t.Helper()
+
+	if !errors.Is(err, xhttp.ErrIdentity) || errors.Is(err, xhttp.ErrHandshakeRefused) ||
+		errors.Is(err, xhttp.ErrIdentityRefused) {
+		t.Errorf("%s: %v, want ErrIdentity and no refusal", name, err)
+	}
+
+	select {
+	case seen := <-shown:
+		if seen != 0 {
+			t.Errorf("%s: the server was shown %d certificates, want none", name, seen)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatalf("%s: the server never told of its handshake", name)
+	}
+}
+
+// uncompared is a key whose public half is none the standard library
+// compares with a certificate's.
+type uncompared struct{ crypto.Signer }
+
+func (uncompared) Public() crypto.PublicKey { return "a public key" }
+
+// TestAnIdentityWithoutItsKey: what is no certificate, and a certificate
+// whose PrivateKey is not a signer of the certificate's own key, are each
+// ErrIdentity and no refusal of the server's; under roots and under a pin,
+// with TLS 1.2 and 1.3, of a transport and of a dialer; and the server is
+// shown no certificate.
+func TestAnIdentityWithoutItsKey(t *testing.T) {
+	t.Parallel()
+
+	authority, _ := vouching(t)
+	mine, _ := client(t, authority, tomorrow())
+	another, _ := client(t, authority, tomorrow())
+	certificate, roots := rooted(t, nil)
+
+	_, edwards, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	own, signs := mine.PrivateKey.(crypto.Signer)
+	if !signs {
+		t.Fatalf("the client's key is a %T, want a crypto.Signer", mine.PrivateKey)
+	}
+
+	for name, given := range map[string]*tls.Certificate{
+		"what is no certificate": {
+			Certificate: [][]byte{[]byte("no certificate")}, PrivateKey: mine.PrivateKey,
+		},
+		"no key":                         {Certificate: mine.Certificate},
+		"a key that signs nothing":       {Certificate: mine.Certificate, PrivateKey: "a key"},
+		"the key of another certificate": {Certificate: mine.Certificate, PrivateKey: another.PrivateKey},
+		"a key of another kind":          {Certificate: mine.Certificate, PrivateKey: edwards},
+		"a key that cannot be compared":  {Certificate: mine.Certificate, PrivateKey: uncompared{own}},
+		// The certificate the program read is the one the key is held to.
+		"the key of another, and the certificate read": {
+			Certificate: mine.Certificate, PrivateKey: another.PrivateKey, Leaf: mine.Leaf,
+		},
+		// And not one it read that is not the one presented.
+		"the key of another, and that other's certificate read": {
+			Certificate: mine.Certificate, PrivateKey: another.PrivateKey, Leaf: another.Leaf,
+		},
+	} {
+		for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
+			t.Run(name+", "+tls.VersionName(version), func(t *testing.T) {
+				t.Parallel()
+
+				address, shown := witness(t, certificate, version)
+
+				for known, config := range map[string]xhttp.Config{
+					"roots": {Roots: roots, TLS: xhttp.Legacy, Identity: always(given)},
+					"a pin": {
+						Pin: pinned(t, address, fingerprinted(certificate)), TLS: xhttp.Legacy, Identity: always(given),
+					},
+				} {
+					_, failed := ask(t, xhttp.NewClient(config), "https://"+address)
+					unpresented(t, known+", a transport", failed, shown)
+
+					conn, failed := xhttp.NewDialer(config).DialContext(t.Context(), "tcp", address)
+					if conn != nil {
+						_ = conn.Close()
+					}
+
+					unpresented(t, known+", a dialer", failed, shown)
+				}
+			})
+		}
 	}
 }
 
