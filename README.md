@@ -395,6 +395,12 @@ client.Transport = resume.NewTransport(transport, resume.Options{Retries: 5})
 - `Options.Retries` is how many requests for the rest one response gets, all
   told, each after a wait that starts at `Options.Backoff` and doubles up to
   `Options.MaxBackoff`.
+- A read that gives up wraps the error of the read that failed, and says
+  after it how many requests were made for the rest and what became of the
+  last: the error it failed with, the status of an answer that was not the
+  rest, or that no more are made. `errors.Is` finds the read's error, and no
+  request's. A body that was closed, or whose context is done, says none of
+  it.
 - A response net/http uncompressed is not carried on, and net/http asks for
   gzip on its own: a caller that wants a compressible content carried on
   asks with `Accept-Encoding: identity`.

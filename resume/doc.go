@@ -70,11 +70,12 @@
 // does.
 //
 // Anything else ends it, and the read fails with the error of the read
-// that failed: the content changed, the server does not serve ranges, or
-// it answered with another status. Nothing is spliced and nothing starts
-// over: the bytes already given cannot be taken back, and a caller that
-// wants the new content asks again itself. An answer worth waiting out, a
-// 503 for one, is the affair of a retrying transport under this one.
+// that failed, which its own wraps: the content changed, the server does
+// not serve ranges, or it answered with another status. Nothing is spliced
+// and nothing starts over: the bytes already given cannot be taken back,
+// and a caller that wants the new content asks again itself. An answer
+// worth waiting out, a 503 for one, is the affair of a retrying transport
+// under this one.
 //
 // A request for the rest that fails, with no response at all, counts as
 // one and is followed by the next.
@@ -89,7 +90,16 @@
 // [Options.Retries] is how many requests for the rest one response gets,
 // all told: it is not counted anew after one that brought bytes, so that a
 // server that gives a byte for each ends too. When they are spent the read
-// fails with the error of the read that failed last.
+// fails with the error of the read that failed last, which its own wraps.
+//
+// The error of a read that fails once its rest was asked for says so after
+// the one it wraps: how many requests were made for the rest, and what
+// became of the last. That is the error it failed with, the status of an
+// answer that was not the rest, or, when the last brought a rest whose read
+// failed in turn, that no more are made. It is text: errors.Is finds the
+// read's error in it, and not the error of a request for the rest, which is
+// another exchange's. The read of a body that was closed, or whose context
+// is done, says none of it.
 //
 // Each waits first: from [Options.Backoff], doubled each time up to
 // [Options.MaxBackoff], drawn as package retry draws its own. The wait is
@@ -100,7 +110,7 @@
 // A request for the rest is a log/slog record at the debug level, with the
 // method, the host, the byte reached and the read's error. So is one that
 // failed, with its error, and an answer that is not the rest, with its
-// status: the caller's read has only the error of the read that failed.
-// The package writes neither the path nor the query; an error a transport
-// words with the URL in it is logged as that transport worded it.
+// status. The package writes neither the path nor the query; an error a
+// transport words with the URL in it is logged, and said by the read that
+// gives up, as that transport worded it.
 package resume

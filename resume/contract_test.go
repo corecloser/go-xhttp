@@ -531,6 +531,9 @@ func (c *canned) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 
 	given := c.responses[nth]
+	if given.fails != nil {
+		return nil, given.fails
+	}
 
 	return &http.Response{
 		StatusCode: given.status, ContentLength: given.length, Header: given.header, Body: given.body, Request: req,
@@ -539,12 +542,13 @@ func (c *canned) RoundTrip(req *http.Request) (*http.Response, error) {
 
 // answer is what a canned transport makes a response of: its status, the
 // length it says its content has, below zero when it says none, its header
-// and its body.
+// and its body; or the error its request fails with.
 type answer struct {
 	status int
 	length int64
 	header http.Header
 	body   io.ReadCloser
+	fails  error
 }
 
 func answered(status int, length int64, header http.Header, body io.ReadCloser) answer {
@@ -1341,6 +1345,168 @@ func TestARequestForTheRestThatFailsCounts(t *testing.T) {
 				t.Fatalf("read %d bytes and %v, and not the first 1000 and the read's error", len(read), err)
 			}
 		})
+	}
+}
+
+// A read that fails for good once its rest was asked for says so: its error
+// wraps the read's own and no other, and its text tells how many requests
+// were made for the rest and what became of the last.
+func TestAReadThatGivesUpSaysWhatWasAsked(t *testing.T) {
+	t.Parallel()
+
+	said := func(t *testing.T, err error, what string) {
+		t.Helper()
+
+		if !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Errorf("the read ended with %v, which is not the error of the read that failed", err)
+		}
+
+		if want := io.ErrUnexpectedEOF.Error() + "; " + what; err == nil || err.Error() != want {
+			t.Errorf("the read ended with %q, want %q", err, want)
+		}
+	}
+
+	t.Run("requests that failed", func(t *testing.T) {
+		t.Parallel()
+
+		server := serve(t, file(content, tagged(), 1000))
+
+		base := &failing{
+			RoundTripper: &http.Transport{DisableKeepAlives: true},
+			fails:        map[int]bool{1: true, 2: true},
+		}
+
+		_, err := get(t, &http.Client{Transport: resume.NewTransport(base, quick(2))}, server.URL, nil)
+
+		said(t, err, "requests for the rest: 2, the last of which failed: "+errRefused.Error())
+
+		if errors.Is(err, errRefused) {
+			t.Errorf("the error of a request for the rest is in the chain of %v", err)
+		}
+	})
+
+	t.Run("an answer that is not the rest", func(t *testing.T) {
+		t.Parallel()
+
+		server := serve(t, file(content, tagged(), 1000), func(writer http.ResponseWriter, _ *http.Request) {
+			writer.WriteHeader(http.StatusServiceUnavailable)
+		})
+
+		_, err := get(t, client(quick(5)), server.URL, nil)
+
+		said(t, err, "requests for the rest: 1, the last of which was answered 503, which is not the rest")
+	})
+
+	t.Run("requests that each brought bytes", func(t *testing.T) {
+		t.Parallel()
+
+		// A byte for each request, for ever.
+		server := serve(t, file(content, tagged(), 1))
+
+		_, err := get(t, client(quick(3)), server.URL, nil)
+
+		said(t, err, "requests for the rest: 3, and no more are made")
+	})
+}
+
+// telling is a body that runs a function of the test's as its read fails.
+type telling struct {
+	*held
+
+	then func()
+}
+
+func (b telling) Read(into []byte) (int, error) {
+	read, err := b.held.Read(into)
+	if err != nil {
+		b.then()
+	}
+
+	return read, err
+}
+
+// A body that was closed, or whose context is done, says nothing of the
+// requests for its rest: its read has the error of the read that failed,
+// when the last request was made as when one is left.
+func TestABodyClosedOrDoneSaysNothingOfItsRest(t *testing.T) {
+	t.Parallel()
+
+	for name, scene := range map[string]struct {
+		// Whether the body ends during the last request, and not as the
+		// body of its answer fails.
+		during bool
+		last   func(end func()) answer
+	}{
+		"during the last request, which fails": {
+			during: true,
+			last:   func(func()) answer { return answer{fails: errRefused} },
+		},
+		"during the last request, whose answer is not the rest": {
+			during: true,
+			last: func(func()) answer {
+				return answered(http.StatusServiceUnavailable, 0, http.Header{}, http.NoBody)
+			},
+		},
+		"as the rest fails, with no request left": {
+			last: func(end func()) answer {
+				return answered(http.StatusPartialContent, 1000, ranged(1000, 1999, "2000"), telling{
+					held: &held{Reader: bytes.NewReader(content[1000:1500]), fails: io.ErrUnexpectedEOF},
+					then: end,
+				})
+			},
+		},
+	} {
+		for how, closed := range map[string]bool{"closed": true, "its context done": false} {
+			t.Run(how+" "+name, func(t *testing.T) {
+				t.Parallel()
+
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+
+				var body io.Closer
+
+				end := cancel
+				if closed {
+					end = func() { _ = body.Close() }
+				}
+
+				base := &canned{
+					responses: []answer{
+						answered(http.StatusOK, 2000, tagged(),
+							&held{Reader: bytes.NewReader(content[:1000]), fails: io.ErrUnexpectedEOF}),
+						scene.last(end),
+					},
+					before: func(nth int) {
+						if nth == 1 && scene.during {
+							end()
+						}
+					},
+				}
+
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://origin.example/", http.NoBody)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				resp, err := resume.NewTransport(base, quick(1)).RoundTrip(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				defer func() { _ = resp.Body.Close() }()
+
+				body = resp.Body
+
+				_, err = io.ReadAll(resp.Body)
+				if !errors.Is(err, io.ErrUnexpectedEOF) || err.Error() != io.ErrUnexpectedEOF.Error() {
+					t.Fatalf("the read ended with %q, want the error of the read that failed and no more", err)
+				}
+
+				if base.given != 2 {
+					t.Fatalf("%d requests were made, and not 2", base.given)
+				}
+			})
+		}
 	}
 }
 
