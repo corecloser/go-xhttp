@@ -170,7 +170,8 @@
 //     over that connection.
 //   - [ErrIdentity]: the transport had no certificate to present: its
 //     [Config.Identity] failed, with an error that is in the chain, or gave
-//     none, or one without the key of it. Nothing of the request was sent.
+//     none, or one without the key of it, or one whose key has no signature
+//     the handshake takes. Nothing of the request was sent.
 //   - [ErrIdentityRefused]: the server turned the transport down for its
 //     certificate, the one it presented or the one it did not have. No
 //     retry changes that; another certificate may. A server says no more
