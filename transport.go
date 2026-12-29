@@ -356,7 +356,7 @@ func (t *transport) outgoing(ctx context.Context, req *http.Request, awaited *aw
 	sent := req.WithContext(ctx)
 
 	if req.Body != nil && req.Body != http.NoBody {
-		sent.Body = &sentBody{ReadCloser: req.Body, awaited: awaited}
+		sent.Body = sending(ctx, req.Body, awaited)
 	}
 
 	// net/http takes the body again from here when it sends a request a
@@ -368,7 +368,7 @@ func (t *transport) outgoing(ctx context.Context, req *http.Request, awaited *aw
 				return nil, err //nolint:wrapcheck // the caller's own function, and its error unchanged
 			}
 
-			return &sentBody{ReadCloser: body, awaited: awaited}, nil
+			return sending(ctx, body, awaited), nil
 		}
 	}
 
@@ -707,10 +707,44 @@ func (a *awaiting) stalled() error {
 // time a read takes is the caller's, to produce what it sends, and is not
 // counted; the time between two reads is the server's, to take what was
 // read, and is.
+//
+// It is closed when the request's context ends. Over HTTP/1 net/http does not
+// return from a request that failed before the read of the body it was in
+// has returned, and a body may return only once it is closed.
 type sentBody struct {
 	io.ReadCloser
 
 	awaited *awaiting
+	ctx     context.Context //nolint:containedctx // the request's, kept to read why a read failed
+	// forget takes the close back from the request's context.
+	forget func() bool
+	once   sync.Once
+	closed error
+	// cut is set when the context closed the body, and net/http had not.
+	cut atomic.Bool
+}
+
+func sending(ctx context.Context, body io.ReadCloser, awaited *awaiting) *sentBody {
+	sent := &sentBody{ReadCloser: body, awaited: awaited, ctx: ctx}
+	sent.forget = context.AfterFunc(ctx, func() {
+		sent.once.Do(func() {
+			sent.cut.Store(true)
+
+			sent.closed = body.Close()
+		})
+	})
+
+	return sent
+}
+
+// Close closes the caller's body once, whoever asks first: net/http, or the
+// request's context as it ends.
+func (b *sentBody) Close() error {
+	b.forget()
+
+	b.once.Do(func() { b.closed = b.ReadCloser.Close() })
+
+	return b.closed
 }
 
 func (b *sentBody) Read(into []byte) (int, error) {
@@ -719,6 +753,14 @@ func (b *sentBody) Read(into []byte) (int, error) {
 	read, err := b.ReadCloser.Read(into)
 
 	b.awaited.arm()
+
+	// What a body the context closed fails a read with is the close, and
+	// the request's error is the context's. Its end too: a body may say
+	// io.EOF once it is closed, and net/http would send the request as
+	// whole.
+	if err != nil && b.cut.Load() {
+		return read, context.Cause(b.ctx) //nolint:wrapcheck // the context's own error, as net/http gives it
+	}
 
 	return read, err //nolint:wrapcheck // the caller's own body, and its error unchanged
 }
