@@ -1058,15 +1058,24 @@ func TestTheIdentityIsAskedAtEveryHandshake(t *testing.T) {
 // the listener's own, whichever comes first and no sooner; an exchange
 // that is under way then ends with it, its handler told so by the
 // request's context; and the next connection asks for the certificates
-// there are by then.
+// there are by then. The listener's own is the one it presents, the first of
+// its chain, whatever certificate its Leaf is.
 func TestAConnectionEndsWithTheFirstOfItsTwoCertificates(t *testing.T) {
 	t.Parallel()
 
 	authority, roots := root(t)
 
-	for name, ends := range map[string]struct{ clients, servers func() time.Time }{
-		"the client's certificate": {soon, tomorrow},
-		"the listener's own":       {tomorrow, soon},
+	for name, ends := range map[string]struct {
+		clients, servers func() time.Time
+		// read is when the certificate that is the listener's Leaf ends,
+		// when that is another than the one it presents.
+		read func() time.Time
+	}{
+		"the client's certificate": {clients: soon, servers: tomorrow},
+		"the listener's own":       {clients: tomorrow, servers: soon},
+		"the listener's own, with the Leaf of another that ends later": {
+			clients: tomorrow, servers: soon, read: tomorrow,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1079,7 +1088,16 @@ func TestAConnectionEndsWithTheFirstOfItsTwoCertificates(t *testing.T) {
 
 			t.Cleanup(func() { close(released) })
 
-			current.Store(server(t, authority, ends.servers()))
+			presented := server(t, authority, ends.servers())
+			current.Store(presented)
+
+			if ends.read != nil {
+				current.Store(&tls.Certificate{
+					Certificate: presented.Certificate,
+					PrivateKey:  presented.PrivateKey,
+					Leaf:        server(t, authority, ends.read()).Leaf,
+				})
+			}
 
 			started := serve(t, listen.Config{
 				Identity:  func() (*tls.Certificate, error) { return current.Load(), nil },
@@ -1111,7 +1129,7 @@ func TestAConnectionEndsWithTheFirstOfItsTwoCertificates(t *testing.T) {
 			// The first of the two ends, as the certificates say them: to
 			// the second.
 			end := front.Leaf.NotAfter
-			if servers := current.Load().Leaf.NotAfter; servers.Before(end) {
+			if servers := presented.Leaf.NotAfter; servers.Before(end) {
 				end = servers
 			}
 
