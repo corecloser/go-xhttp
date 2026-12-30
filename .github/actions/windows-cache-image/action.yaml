@@ -1,6 +1,6 @@
 name: Windows cache image
 description: >
-  Windows only. Holds the Go build and module caches, hermetic's root and the linter cache in one NTFS disk image (VHDX), cached as a single file. Restoring that file and attaching it costs under a minute; restoring the same caches as files writes 100,000+ small files, which costs several on the Windows runners. mode attach (before setup-hermetic) restores or creates the image, attaches it at C:\vcache, points GOCACHE, GOMODCACHE and HERMETIC_ROOT_DIR into it, and excludes it from Defender's real-time scan; mode save (last, on a cache miss, on main only) detaches it and saves it.
+  Windows only. Holds the Go build and module caches and the linter cache in one NTFS disk image (VHDX), cached as a single file. Restoring that file and attaching it costs under a minute; restoring the same caches as files writes 100,000+ small files, which costs several on the Windows runners. mode attach (before setup-hermetic) restores or creates the image, attaches it at C:\vcache, points GOCACHE and GOMODCACHE into it, and excludes it from Defender's real-time scan; mode save (last, on a cache miss, on main only) detaches it and saves it.
 inputs:
   mode:
     description: attach or save.
@@ -100,7 +100,6 @@ runs:
         "LIMEN_BUILD=$build" >> $env:GITHUB_ENV
         "GOCACHE=C:\vcache\go-build" >> $env:GITHUB_ENV
         "GOMODCACHE=C:\vcache\mod" >> $env:GITHUB_ENV
-        "HERMETIC_ROOT_DIR=C:/vcache/hermetic" >> $env:GITHUB_ENV
 
     - name: Detach the image
       if: inputs.mode == 'save'

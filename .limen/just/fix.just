@@ -10,10 +10,10 @@ set quiet
 # Shared private _banner recipe (see lib.just).
 import 'lib.just'
 
-default: limen just yaml aqua
+default: limen just yaml
 
-# Repairs what `just do lint limen` reports; regenerates .hermetic/aqua-checksums.json
-# when pins changed (network). Same LIMEN_BIN override as lint.just.
+# Repairs what `just do lint limen` reports. Same LIMEN_BIN override as
+# lint.just.
 limen: (_banner "fix" "limen")
     ${LIMEN_BIN:-limen} fix .
 
@@ -38,12 +38,6 @@ just: (_banner "fix" "just")
 
 yaml: (_banner "fix" "yaml") (_go-tool "yamlfmt" "github.com/forkcloser/yamlfmt/cmd/yamlfmt")
     "$LIMEN_BUILD/tools/yamlfmt" -conf .limen/.yamlfmt
-
-# Regenerate .hermetic/aqua-checksums.json from .hermetic/hermetic.yaml — the
-# mutating twin of `just do lint aqua` (needs network). In the default set so
-# a plain `just do fix` heals the drift the lint default flags.
-aqua: (_banner "fix" "aqua")
-    {{ agent_home }} hermetic --log-level warn -c .hermetic/hermetic.yaml update-checksum --prune
 
 # Go fixers live in their own submodule: `just do fix go` runs them all,
 # `just do fix go <recipe>` (e.g. `just do fix go mod`) runs one.

@@ -1,0 +1,28 @@
+# DO NOT EDIT MANUALLY: content-pinned by limen, reset on drift; the one line
+# Renovate moves is the `uses:` sha.
+#
+# Renovate's other half: on its branches, have hermetic write the lock again
+# (a version Renovate moved leaves the lock stale, and a stale lock runs
+# nothing) and, when the branch bumps farcloser/limen, run the branch's own
+# pinned `limen fix` so the canonical files move with the pin. One fix-up
+# commit. The steps are limen's reusable workflow; its hardening is described
+# there.
+name: relock
+
+on:
+  push:
+    branches: ["renovate/**"]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    uses: farcloser/limen/.github/workflows/limen-relock.yaml@5779615aee8433690a137b1df39e1dbab7a1a5f7 # v0.39.0-alpha.5
+    permissions:
+      contents: write
+      # To approve the pull request's runs on the head the job pushes.
+      actions: write

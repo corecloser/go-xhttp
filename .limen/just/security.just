@@ -106,12 +106,14 @@ links: (_banner "security" "links")
     fi
     # A failure is a verdict or it is none. A verdict is the host's answer (a
     # 404, a 410) or a file the tree lacks: a finding at once. A link that got
-    # no answer (a refused or cut connection, a timeout, a 5xx) says the host
-    # was not there that minute, not that the link is dead: lychee retries
-    # none of these but a timeout (through 0.24.2 a rejected status is
-    # retried only when it is 429, lychee-lib/src/retry.rs, and a connection
-    # that fails is final), so they get a second pass here, once, a minute
-    # later. What still gets no answer then is held, except on a change that
+    # no answer (a refused or cut connection, a timeout, a 5xx, a 429) says
+    # the host was not there that minute, or would not serve this caller, not
+    # that the link is dead: a 429 is about who asks, never about the page.
+    # lychee retries none of these but a timeout and a 429 (through 0.24.2 a
+    # rejected status is retried only when it is 429, lychee-lib/src/retry.rs,
+    # and a connection that fails is final), and a 429 that outlasts its
+    # retries is still no answer, so they get a second pass here, once, a
+    # minute later. What still gets no answer then is held, except on a change that
     # does not add the link: given the commit the change starts from
     # (SECURITY_LINKS_BASE, the pull request's base in CI), a link that
     # commit's tree holds already is named and let through, since a third
@@ -135,8 +137,9 @@ links: (_banner "security" "links")
     [ "$status" = 2 ] || exit "$status"
     jq -r '(.error_map, .timeout_map) | to_entries[] | .key as $file | .value[]
         | "[\(.status.code // "no status")] \(.url) (\($file):\(.span.line // 0)) | \(.status.text)"' "$report"
-    # No answer: a web link with no status, or with a server's own error.
-    no_answer='def no_answer: (.url | test("^https?://")) and (.status.code == null or (.status.code >= 500 and .status.code < 600));'
+    # No answer: a web link with no status, with a server's own error, or
+    # refused for the caller's rate.
+    no_answer='def no_answer: (.url | test("^https?://")) and (.status.code == null or .status.code == 429 or (.status.code >= 500 and .status.code < 600));'
     unanswered=$(jq "$no_answer"' [.error_map[][], .timeout_map[][] | select(no_answer)] | length' "$report")
     failures=$(jq '[.error_map[][], .timeout_map[][]] | length' "$report")
     if [ "$unanswered" = 0 ] || [ "$unanswered" != "$failures" ] || [ "$missing" != 0 ]; then
@@ -147,9 +150,11 @@ links: (_banner "security" "links")
     jq -r '[.error_map[][], .timeout_map[][] | .url] | unique[] | "<\(.)>"' "$report" > "$scratch/recheck.md"
     echo "no answer from $(wc -l < "$scratch/recheck.md" | tr -d ' ') link(s), no verdict among the failures: asking again once, in 60s" >&2
     sleep 60
+    # Asked once: lychee's own retries are spent, a 429's on minutes of
+    # backoff, and a second round of them is the lane's time for nothing.
     again="$scratch/again.json"
     status=0
-    GITHUB_TOKEN="$token" lychee --no-progress "${args[@]}" --format json --output "$again" "$scratch/recheck.md" || status=$?
+    GITHUB_TOKEN="$token" lychee --no-progress "${args[@]}" --max-retries 0 --format json --output "$again" "$scratch/recheck.md" || status=$?
     if [ "$status" = 0 ]; then
         summary
         exit 0
@@ -205,8 +210,8 @@ links: (_banner "security" "links")
 # vulnerability in a pinned tool is seen the day the advisory lands, whoever
 # built it. The binaries the pinned toolchain builds here (.limen/tools/go.mod) are
 # the go vuln lane's; this one is for what we did not build. Enumerated from
-# the store's links: `hermetic which` answers only for the names this
-# repository's pins provide, and `go version -m` tells a Go executable from the rest.
+# the manifest: every name a tool provides on this host, the file `hermetic
+# which` says it runs, and `go version -m` tells a Go executable from the rest.
 #
 # Named, not yet in the default set: its first run found every pinned Go
 # binary but the toolchain's own, golangci-lint and limen carrying known
@@ -216,13 +221,13 @@ binaries: (_banner "security" "binaries") (_go-tool "govulncheck" "golang.org/x/
     #!/usr/bin/env bash
     set -euo pipefail
     db=$(cat "$LIMEN_BUILD/vulndb.url")
-    bin="$(hermetic root-dir)/bin"
+    names=$(hermetic list --json | jq -r '.tools[].name' | while IFS= read -r tool; do
+        hermetic show --json "$tool" | jq -r '.platforms[] | select(.host) | .provides[].name'
+    done)
     # A newline-delimited list, not an associative array: macOS ships bash 3.
     seen=$'\n'
     fail=0
-    for proxy in "$bin"/*; do
-        name=${proxy##*/}
-        name=${name%.exe}
+    for name in $names; do
         path=$(hermetic which "$name" 2>/dev/null) || continue
         [ -f "$path" ] || continue
         case "$seen" in *$'\n'"$path"$'\n'*) continue;; esac

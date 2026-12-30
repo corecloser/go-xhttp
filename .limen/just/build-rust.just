@@ -27,7 +27,7 @@ release: (_banner "build rust" "release")
 
 # Release binaries for other targets, each into target/<triple>/release/,
 # linked through the project's pinned zig (ziglang/zig in
-# .hermetic/hermetic.yaml) by the project's pinned cargo-zigbuild
+# .hermetic/hermetic.toml) by the project's pinned cargo-zigbuild
 # (rust-cross/cargo-zigbuild): one C toolchain for the C and the Rust builds,
 # and a macOS or Windows target links from any host (zig ships the libSystem
 # stubs and the MinGW-w64 CRT). cargo-zigbuild is what maps a triple to a zig
@@ -47,7 +47,7 @@ targets +triples: (_banner "build rust" "targets")
     fi
     for tool in zig cargo-zigbuild; do
         if ! command -v "$tool" >/dev/null 2>&1; then
-            echo "$tool is not on the hermetic PATH: cross builds link through the project's pinned zig and cargo-zigbuild (ziglang/zig and rust-cross/cargo-zigbuild in .hermetic/hermetic.yaml)." >&2
+            echo "$tool is not on the hermetic PATH: cross builds link through the project's pinned zig and cargo-zigbuild (ziglang/zig and rust-cross/cargo-zigbuild in .hermetic/hermetic.toml)." >&2
             exit 1
         fi
     done

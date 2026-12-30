@@ -13,7 +13,7 @@ import 'lib.just'
 # brew's own vendored RuboCop and audit rules: no Ruby toolchain, and plain
 # RuboCop would not know the formula cops. brew is not on the hermetic PATH on
 # purpose — it is the subject under test, not a substitute for a pinned tool;
-# BREW_BIN is captured from the ambient PATH in main.just. `style` (and its
+# BREW_BIN is the caller's, which the baseline passes (pass-env). `style` (and its
 # fixing twin) and `audit` may each run from another brew than the machine's:
 # BREW_STYLE_BIN and BREW_AUDIT_BIN, exported by the project's .justfile,
 # default to BREW_BIN. The machine's brew cannot run under a session sandbox
