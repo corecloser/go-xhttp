@@ -7,7 +7,9 @@ package xhttp_test
 //   - a Pin is made by NewKeyPin from a host, written as NewPin's is, and
 //     one public key or several, each of a type x509 gives a certificate's.
 //     No key, a key that is nil, one of another type and one no certificate
-//     can hold are ErrPin, which names the key by its place;
+//     can hold are ErrPin, which names the key by its place. So is a key to
+//     agree with, an *ecdh.PublicKey, which MarshalPKIXPublicKey writes and
+//     no certificate holds;
 //   - what a Pin shows of a key is the SHA-256 of its SubjectPublicKeyInfo,
 //     the bytes a certificate holds it in (RFC 5280, 4.1.2.7), which
 //     `openssl x509 -pubkey -noout | openssl pkey -pubin -outform der |
@@ -211,6 +213,18 @@ func TestNewKeyPin(t *testing.T) {
 	half, otherHalf := point(big.NewInt(1), nil), point(nil, big.NewInt(1))
 	astray := point(big.NewInt(1), big.NewInt(1))
 
+	// Keys to agree with, which x509 writes and gives no certificate: one
+	// it reads back as such, and one it reads back as a key that signs.
+	montgomery, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	weierstrass, err := ecdh.P256().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	for name, given := range map[string]struct {
 		server string
 		keys   []crypto.PublicKey
@@ -232,6 +246,9 @@ func TestNewKeyPin(t *testing.T) {
 		"a curve and the other half":       {"device.test", []crypto.PublicKey{otherHalf}},
 		"a point that is not on its curve": {"device.test", []crypto.PublicKey{astray}},
 		"a key to agree with, of no curve": {"device.test", []crypto.PublicKey{&ecdh.PublicKey{}}},
+		"a key to agree with, of X25519":   {"device.test", []crypto.PublicKey{montgomery.PublicKey()}},
+		"a key to agree with, of P-256":    {"device.test", []crypto.PublicKey{weierstrass.PublicKey()}},
+		"a good key and one to agree with": {"device.test", []crypto.PublicKey{good, montgomery.PublicKey()}},
 		"a key of no modulus":              {"device.test", []crypto.PublicKey{&rsa.PublicKey{}}},
 		"an Ed25519 key of no length":      {"device.test", []crypto.PublicKey{ed25519.PublicKey(nil)}},
 		"an Ed25519 key of two bytes":      {"device.test", []crypto.PublicKey{ed25519.PublicKey{1, 2}}},
@@ -239,14 +256,14 @@ func TestNewKeyPin(t *testing.T) {
 		"a good key and one that is nil":   {"device.test", []crypto.PublicKey{good, nil}},
 		"a key that is nil and a good":     {"device.test", []crypto.PublicKey{nil, good}},
 	} {
-		pin, err := xhttp.NewKeyPin(given.server, given.keys...)
-		if !errors.Is(err, xhttp.ErrPin) || pin.String() != "no pin" {
-			t.Errorf("%s: %v, %v; want no pin and ErrPin", name, pin, err)
+		pin, refused := xhttp.NewKeyPin(given.server, given.keys...)
+		if !errors.Is(refused, xhttp.ErrPin) || pin.String() != "no pin" {
+			t.Errorf("%s: %v, %v; want no pin and ErrPin", name, pin, refused)
 		}
 	}
 
 	// The error says which of several keys it is about.
-	_, err := xhttp.NewKeyPin("device.test", good, good, nil)
+	_, err = xhttp.NewKeyPin("device.test", good, good, nil)
 	if err == nil || !strings.Contains(err.Error(), "key 3 of 3") {
 		t.Errorf("a third key that is nil: %v, want the error to name key 3 of 3", err)
 	}

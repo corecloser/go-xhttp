@@ -3,6 +3,10 @@ package xhttp
 import (
 	"context"
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -45,6 +49,7 @@ var (
 	errNoFingerprint = errors.New("not the SHA-256 of a certificate in hexadecimal")
 	errNoKey         = errors.New("a server is pinned to one public key at least")
 	errHalfKey       = errors.New("not a whole public key")
+	errNotOfACert    = errors.New("not a key of a type a TLS certificate has")
 )
 
 // A fingerprint as openssl prints it: a pair of digits for each byte, and a
@@ -133,9 +138,12 @@ func UnverifiedFingerprint(ctx context.Context, server string) (string, error) {
 	defer raw.Close() //nolint:errcheck // nothing was sent that a failed close could lose
 
 	// The name and the protocols a pinned transport gives the server, which
-	// may choose what it presents by either.
+	// may choose what it presents by either: the name as it is written,
+	// which parsed has in lower case.
+	name, _, _ := splitHost(server)
+
 	// #nosec G402 -- what is presented is returned for a human to verify, and nothing is sent over the connection
-	offer := &tls.Config{InsecureSkipVerify: true, ServerName: parsed.name, NextProtos: []string{"h2", "http/1.1"}}
+	offer := &tls.Config{InsecureSkipVerify: true, ServerName: name, NextProtos: []string{"h2", "http/1.1"}}
 	trust.Level(offer, int(Obsolete))
 
 	within, cancel := context.WithTimeoutCause(ctx, tlsHandshakeTimeout, errHandshakeTimeout)
@@ -166,14 +174,15 @@ func UnverifiedFingerprint(ctx context.Context, server string) (string, error) {
 // a server known by a key alone, whose certificate is made anew around it,
 // at each start for one: no two of those have the same fingerprint.
 //
-// The server is written as for [NewPin]. A key is one a certificate can
-// hold, of the type crypto/x509 gives a certificate's ([x509.Certificate],
-// PublicKey): an *ecdsa.PublicKey, a *mldsa.PublicKey, an *rsa.PublicKey, an
-// ed25519.PublicKey. Which of them a transport then takes is its
-// [KeyLevel]'s to say.
-// One key at least is needed, and
-// several are for the time a server's key is being replaced: the one it
-// has, and the one it will have, given to the transport ahead of the day.
+// The server is written as for [NewPin]. A key is of a type crypto/tls
+// takes of a server's certificate: an *ecdsa.PublicKey, a *mldsa.PublicKey,
+// an *rsa.PublicKey, an ed25519.PublicKey. A key to agree with, an
+// *ecdh.PublicKey, is none of them: no certificate proves such a key. Nor
+// is a *dsa.PublicKey, which crypto/x509 reads and crypto/tls refuses.
+// Which of them a transport then takes is its [KeyLevel]'s to say. One key
+// at least is needed, and several are for the time a server's key is being
+// replaced: the one it has, and the one it will have, given to the
+// transport ahead of the day.
 // The keys are read here and not kept: one changed afterwards changes no
 // pin. Their order does not count, nor a key given twice: two pins of one
 // server and the same keys are equal.
@@ -210,6 +219,14 @@ func NewKeyPin(server string, keys ...crypto.PublicKey) (Pin, error) {
 // certificate, its SubjectPublicKeyInfo: one writing for one key, whichever
 // certificate holds it.
 func keyed(key crypto.PublicKey) (sum [sha256.Size]byte, err error) {
+	// x509 writes more keys than it gives a certificate: an *ecdh.PublicKey
+	// too, and one on a curve of NIST as the key that signs on it.
+	switch key.(type) {
+	case *ecdsa.PublicKey, *mldsa.PublicKey, *rsa.PublicKey, ed25519.PublicKey:
+	default:
+		return sum, fmt.Errorf("%w: %T", errNotOfACert, key)
+	}
+
 	// crypto/x509 reads through what it is handed, and panics on a key that
 	// is not whole: a pointer to none, a curve with no point on it. A key is
 	// anything a caller has, and no shape of one is to bring the program

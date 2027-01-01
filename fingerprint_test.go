@@ -8,7 +8,8 @@ package xhttp_test
 //     whatever the server speaks that a pinned transport reaches at any
 //     level, RSA key exchange alone included;
 //   - it presents the name and the protocols a pinned transport does: a
-//     server that chooses its certificate by either is read as it is reached;
+//     server that chooses its certificate by either is read as it is reached.
+//     The name is the one it is written with, capitals included;
 //   - it presents no certificate: a server that asks for one before it ends
 //     the handshake, as TLS 1.2 has it, is ErrHandshakeRefused; one that
 //     asks after, as TLS 1.3 has it, is read;
@@ -31,6 +32,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -123,6 +125,90 @@ func TestTheFingerprintIsOfTheNameAsked(t *testing.T) {
 		if status, err := get(t.Context(), t, client, "https://"+address); err != nil || status != http.StatusOK {
 			t.Errorf("%s, pinned to what was read: %d, %v; want 200", address, status, err)
 		}
+	}
+}
+
+// capitals is a name written with capitals that this host's resolver reads
+// as this host, with no DNS: which name that is depends on the resolver,
+// Go's own or the system's.
+func capitals(t *testing.T) string {
+	t.Helper()
+
+	for _, name := range []string{"LocalHost", "0X7F.1"} {
+		found, err := net.DefaultResolver.LookupHost(t.Context(), name)
+		if err == nil && slices.Contains(found, "127.0.0.1") {
+			return name
+		}
+	}
+
+	t.Skip("this host's resolver reads no name with capitals as this host")
+
+	return ""
+}
+
+// TestTheFingerprintIsReadUnderTheNameAsItIsWritten: a server written with
+// capitals is asked by that name, as a pinned transport and a pinned dialer
+// ask it, and not by the name in lower case.
+func TestTheFingerprintIsReadUnderTheNameAsItIsWritten(t *testing.T) {
+	t.Parallel()
+
+	certificate, fingerprint := device(t, nil)
+
+	var asked atomic.Pointer[string]
+
+	server := httptest.NewUnstartedServer(http.HandlerFunc(ok))
+	server.TLS = &tls.Config{
+		MinVersion:   tls.VersionTLS13,
+		Certificates: []tls.Certificate{certificate},
+		GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			asked.Store(&hello.ServerName)
+
+			return nil, nil //nolint:nilnil // crypto/tls's way to say: the Config it has
+		},
+	}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "https://"))
+
+	name := capitals(t)
+	address := net.JoinHostPort(name, port)
+	pin := pinned(t, address, fingerprint)
+
+	// last is the name the server was last asked by.
+	last := func() string {
+		if heard := asked.Swap(nil); heard != nil {
+			return *heard
+		}
+
+		return "no name"
+	}
+
+	if status, err := through(t, pin, "https://"+address); err != nil || status != http.StatusOK {
+		t.Fatalf("a transport pinned to %s: %d, %v; want 200", address, status, err)
+	}
+
+	if reached := last(); reached != name {
+		t.Errorf("a pinned transport asked the server by %q, want %q", reached, name)
+	}
+
+	conn, err := xhttp.NewDialer(xhttp.Config{Pin: pin}).DialContext(t.Context(), "tcp", address)
+	if err != nil {
+		t.Fatalf("a dialer pinned to %s: %v", address, err)
+	}
+
+	_ = conn.Close()
+
+	if dialed := last(); dialed != name {
+		t.Errorf("a pinned dialer asked the server by %q, want %q", dialed, name)
+	}
+
+	if read, err := xhttp.UnverifiedFingerprint(t.Context(), address); err != nil || read != fingerprint {
+		t.Fatalf("read %q, %v; want %s", read, err, fingerprint)
+	}
+
+	if read := last(); read != name {
+		t.Errorf("UnverifiedFingerprint asked the server by %q, want %q, as a pinned transport does", read, name)
 	}
 }
 
