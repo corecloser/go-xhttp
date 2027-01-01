@@ -520,6 +520,45 @@ func TestWhatCountsAsNoConnection(t *testing.T) {
 	}
 }
 
+// careful is a listener whose connections the server closes as a careful
+// one does: for writing first, and for good once the client has closed its
+// side. A server that hangs up with what it was sent still unread resets
+// the connection, and the alert it refused a certificate with may be lost
+// with it: the error is then the network's, which is retried.
+type careful struct{ net.Listener }
+
+func (l careful) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+
+	return &closedWithCare{Conn: conn}, nil
+}
+
+type closedWithCare struct {
+	net.Conn
+
+	once sync.Once
+}
+
+func (c *closedWithCare) Close() error {
+	var err error
+
+	c.once.Do(func() {
+		if half, tcp := c.Conn.(*net.TCPConn); tcp {
+			_ = half.CloseWrite()
+		}
+
+		_ = c.SetReadDeadline(time.Now().Add(time.Second))
+		_, _ = io.Copy(io.Discard, c.Conn)
+
+		err = c.Conn.Close()
+	})
+
+	return err
+}
+
 // counting counts the attempts a transport is sent.
 type counting struct {
 	base  http.RoundTripper
@@ -631,6 +670,7 @@ func TestWhatNoAttemptChangesIsNotRetried(t *testing.T) {
 		ClientAuth: tls.RequireAndVerifyClientCert,
 		ClientCAs:  x509.NewCertPool(),
 	}
+	demanding.Listener = careful{demanding.Listener}
 	demanding.StartTLS()
 	t.Cleanup(demanding.Close)
 
