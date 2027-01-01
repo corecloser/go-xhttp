@@ -20,17 +20,23 @@ _banner mod name:
 go_cgo := '${CGO_ENABLED:-${GO_CGO:-0}}'
 
 # Inside a Claude Code session the installer sets LIMEN_AGENT_HOME, the home of
-# the sessions' tool root: slsa-verifier keeps its TUF cache under
-# $HOME/.sigstore and reads no other variable (book/upstream.md), and the
-# sandbox denies the human's. Prefixed on every hermetic command that downloads
-# and verifies: install, and update-checksum, which verifies what it sums.
+# the sessions' tool root, and the sandbox denies the human's: prefixed on a
+# command that keeps state under $HOME and reads no other variable.
 # Through env, because a word an expansion produces is never an assignment to
-# the shell (`HOME=x hermetic` typed is one; `${v:+HOME=x} hermetic` runs a
+# the shell (`HOME=x cargo` typed is one; `${v:+HOME=x} cargo` runs a
 # command named HOME=x). For a human the variable is unset and this is a bare env.
 agent_home := 'env ${LIMEN_AGENT_HOME:+HOME="$LIMEN_AGENT_HOME"}'
 
+# hermetic reads GitHub's API to find a release's files and versions, and
+# GitHub answers an unauthenticated address a few dozen times an hour. The
+# machine's own gh login authenticates the reads, CI's token where there is
+# none. HERMETIC_GITHUB_TOKEN is the one variable hermetic reads a token from;
+# it is prefixed on the commands that resolve and never exported: the seal
+# passes no credential to a recipe's other children.
+hermetic_api := 'HERMETIC_GITHUB_TOKEN="${HERMETIC_GITHUB_TOKEN:-$(gh auth token 2>/dev/null || true)}" hermetic'
+
 # Run CMD once per supported platform — every GOOS/GOARCH pair in the canonical
-# checksum.supported_envs of .hermetic/hermetic.yaml (the list below mirrors it; extend them
+# `platforms` of .limen/hermetic.toml (the list below mirrors it; extend them
 # together) — with CGO disabled. The Go build graph is selected by both axes:
 # a file built only on linux is invisible to a darwin run, and a file built
 # only on amd64 (an _amd64.go, an _amd64.s) is invisible to an arm64 one, so a
@@ -120,7 +126,7 @@ go_tidy_test_module := '''
 go_tool_build := 'mkdir -p "$LIMEN_BUILD/tools" && GOOS="" GOARCH="" CGO_ENABLED=0 go -C .limen/tools build -o "$LIMEN_BUILD/tools/"'
 
 # cargo through the pinned rustup, never ~/.cargo/bin (book/rust.md). The
-# pin is rust-lang/rustup in the project's .hermetic/hermetic.yaml, which
+# pin is rust-lang/rustup in the project's .hermetic/hermetic.toml, which
 # links rustup-init; the first lane installs rustup from it under
 # $LIMEN_BUILD with no toolchain, and the toolchain is rust-toolchain.toml's,
 # fetched by the first cargo call and verified against the release manifest.
@@ -140,14 +146,20 @@ rust_env := '''
     fi
     if [ ! -x "$LIMEN_BUILD/cargo/bin/cargo" ] && [ ! -x "$LIMEN_BUILD/cargo/bin/cargo.exe" ]; then
         if ! command -v rustup-init >/dev/null 2>&1; then
-            echo "rustup-init is not on the hermetic PATH: pin rust-lang/rustup in .hermetic/hermetic.yaml (just do tools add rust-lang/rustup <version>, book/rust.md)." >&2
+            echo "rustup-init is not on the hermetic PATH: pin rust-lang/rustup in .hermetic/hermetic.toml (just do tools add rust-lang/rustup <version>, book/rust.md)." >&2
             exit 1
         fi
         # stdout is rustup-init's welcome ("Rust is installed now. Great!", the
         # PATH advice): nothing a lane reports; its errors stay on stderr.
         rustup-init -y -q --no-modify-path --no-update-default-toolchain --default-toolchain none --profile minimal >/dev/null
     fi
-    export PATH="$LIMEN_BUILD/cargo/bin:$PATH"
+    # Windows: LIMEN_BUILD is a native path, and in the shell's PATH the colon
+    # after its drive letter ends the entry.
+    cargo_bin="$LIMEN_BUILD/cargo/bin"
+    if command -v cygpath >/dev/null 2>&1; then
+        cargo_bin="$(cygpath -u "$cargo_bin")"
+    fi
+    export PATH="$cargo_bin:$PATH"
     # Windows: rustup's default host is the msvc triple, whose host builds
     # (build scripts, proc-macros, the tests) link through the runner image's
     # Visual Studio, which nothing pins. The GNU triples link with the
@@ -165,6 +177,17 @@ rust_env := '''
     if [ "$(rustup show 2>/dev/null | sed -n 's/^Default host: //p')" = aarch64-pc-windows-gnullvm ]; then
         export CARGO_TARGET_AARCH64_PC_WINDOWS_GNULLVM_LINKER=rust-lld
     fi
+    # macOS: a host build (a build script, a proc-macro, the tests) links with
+    # the clang main.just names in CC, the developer directory's own. rustc's
+    # default is the cc of PATH, which the seal does not have, and which on
+    # the host is the shim CC is there to avoid.
+    case "$(rustup show 2>/dev/null | sed -n 's/^Default host: //p')" in
+        *-apple-darwin)
+            if [ -n "${CC:-}" ]; then
+                export "CARGO_TARGET_$(rustup show 2>/dev/null | sed -n 's/^Default host: //p' | tr 'a-z-' 'A-Z_')_LINKER=$CC"
+            fi
+            ;;
+    esac
     # The toolchain rust-toolchain.toml names, installed explicitly when the
     # file's toolchain is not there yet (a first run, a channel bump): the
     # proxies would auto-install it under RUSTUP_AUTO_INSTALL, with a warning

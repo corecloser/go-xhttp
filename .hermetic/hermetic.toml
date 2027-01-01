@@ -1,0 +1,56 @@
+# This repository's tools, resolved by hermetic (forkcloser/hermetic). The
+# tools every repository runs are limen's baseline, included below with its
+# own lock, and with the environment the recipes are run in; this file holds
+# what is this repository's own: the limen it runs, its Go toolchain, and
+# whatever else it alone needs.
+schema = 1
+platforms = ["darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"]
+# limen is ours, and a Go patch release is the standard-library fix the pin
+# exists to receive: neither waits for the cooldown.
+cooldown = { "github:farcloser/*" = "0", "https://go.dev" = "0" }
+
+[[include]]
+path = ".limen/hermetic.toml"
+frozen = true
+
+[tools.limen]
+source = "https://github.com/farcloser/limen/releases/download/{tag}/limen_{version}_{os}_{arch}.tar.gz"
+version = "0.39.0-alpha.5"
+tag = "v{version}"
+unpack = "tar.gz"
+provides = { limen = "limen{exe}", limen-lint-go = "limen-lint-go{exe}" }
+
+[tools.limen.authenticity.attestation]
+source = { repository = "farcloser/limen", id = 1286433474, owner-id = 142760738, ref = "refs/tags/{tag}" }
+signer = { workflow = "farcloser/limen/.github/workflows/release.yaml" }
+
+[tools.limen.authenticity.sigstore]
+bundle = "https://github.com/farcloser/limen/releases/download/{tag}/checksums.txt.sigstore.json"
+checksums = "https://github.com/farcloser/limen/releases/download/{tag}/checksums.txt"
+source = { repository = "farcloser/limen", id = 1286433474, owner-id = 142760738, ref = "refs/tags/{tag}" }
+signer = { workflow = "farcloser/limen/.github/workflows/release.yaml" }
+
+[tools.go]
+source = "https://go.dev/dl/go{version}.{os}-{arch}.tar.gz"
+version = "1.27.5"
+tag = "go{version}"
+versions = { github-tags = "golang/go" }
+unpack = "tar.gz"
+exclude = { "windows/amd64" = "Go signs no file for Windows: go-windows", "windows/arm64" = "Go signs no file for Windows: go-windows" }
+provides = { go = "go/bin/go", gofmt = "go/bin/gofmt" }
+
+# The fingerprint is the signing subkey's, which Google rotates.
+[tools.go.authenticity.openpgp]
+signature = "{url}.asc"
+key = "https://dl.google.com/linux/linux_signing_key.pub"
+fingerprint = "0E225917414670F4442C250DFD533C07C264648F"
+
+[tools.go-windows]
+source = "https://go.dev/dl/go{version}.{os}-{arch}.zip"
+version = "1.27.5"
+tag = "go{version}"
+versions = { github-tags = "golang/go" }
+unpack = "zip"
+exclude = { "darwin/arm64" = "signed: go", "linux/amd64" = "signed: go", "linux/arm64" = "signed: go" }
+provides = { go = "go/bin/go.exe", gofmt = "go/bin/gofmt.exe" }
+opt-out.authenticity = "Go publishes no signature for its Windows files"

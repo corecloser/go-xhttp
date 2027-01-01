@@ -110,6 +110,13 @@ race: (_banner "test go" "race") _prepare (_go-tool "gotestsum" "gotest.tools/go
 # without a new file is retried once. No Fuzz* targets, or no go.mod at all:
 # says so and passes.
 #
+# The time goes to fuzzing. The fuzzer stops to minimize each input that takes
+# a new branch, and each crasher, for a minute an input by default: longer
+# than the lane lasts, so a target whose seeds weigh a few KiB ran a handful
+# of inputs and passed. A minimization is bounded here in executions, not in
+# time: it then costs what the target costs, and a bound in time is spent
+# whole on every input that will not shrink.
+#
 # A fuzz run is bounded in memory as well as in time. `go test -fuzz` starts
 # one worker process a core and bounds none of them: a target that allocates
 # on its input's say takes the machine's memory, several runs at once all of
@@ -199,7 +206,7 @@ fuzz: (_banner "test go" "fuzz") _prepare _go-work
                     if ${LIMEN_BIN:-limen} guard -memory "$memory" -dir "$dir" -- \
                         "$binary" -test.paniconexit0 -test.fuzzcachedir="$corpus/$pkg" \
                         -test.count=1 -test.timeout="${TEST_GO_TIMEOUT:-10m}" -test.parallel="$workers" \
-                        -test.run="^${target}\$" -test.fuzz="^${target}\$" -test.fuzztime="$fuzztime"; then
+                        -test.run="^${target}\$" -test.fuzz="^${target}\$" -test.fuzztime="$fuzztime" -test.fuzzminimizetime=100x; then
                         ok=1
                         break
                     fi

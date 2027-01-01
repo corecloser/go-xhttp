@@ -1,0 +1,569 @@
+# Written by hermetic, from the manifest beside it. Do not edit: `hermetic lock` rewrites it.
+schema = 1
+
+[tools.cli]
+version = "2.108.0"
+decision = "sha256:e3e3c7bb219919564bde646ee49235c7b1d81e84f810912abfc977d2d7bac4c6"
+evidence = ["attestation", "release"]
+provenance = true
+
+[tools.cli.platforms."darwin/arm64"]
+url = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_macOS_arm64.zip"
+digest = "sha256:1d64e18a3b08c9c22109179b4c7e71efee59851afdcf36a67f0dbedbb77dc509"
+size = 14320655
+unpack = "zip"
+tree = "sha256:8a0cd87adf13b0353adf0078d1bc9b229388510f6774acdbfb7cad3579254bba"
+provides = { gh = "gh_2.108.0_macOS_arm64/bin/gh" }
+
+[tools.cli.platforms."linux/amd64"]
+url = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz"
+digest = "sha256:09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e"
+size = 15257291
+unpack = "tar.gz"
+tree = "sha256:495f0f344aac4907a77eeda7f1919969a66b26ac0180e345634ad8c81740569c"
+provides = { gh = "gh_2.108.0_linux_amd64/bin/gh" }
+
+[tools.cli.platforms."linux/arm64"]
+url = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_arm64.tar.gz"
+digest = "sha256:46bb1b078dc84ce817b6a14dc1eeb3e1d7c7e6c16f61a84b73ed8a2f4466df02"
+size = 13866349
+unpack = "tar.gz"
+tree = "sha256:601995e8d8e69d2764993c7b39ed08fed3745557b79c5c450ba46fd459ceea98"
+provides = { gh = "gh_2.108.0_linux_arm64/bin/gh" }
+
+[tools.cli.platforms."windows/amd64"]
+url = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.zip"
+digest = "sha256:fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7"
+size = 15420133
+unpack = "zip"
+tree = "sha256:b9b14f9196d54f03b177f31924ce460fea061e0529427e0bd434289aa0e2fc43"
+provides = { gh = "bin/gh.exe" }
+
+[tools.cli.platforms."windows/arm64"]
+url = "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_arm64.zip"
+digest = "sha256:b5c83ab9c836e89ebbe779902495565903b9eddf98688c7bf4af8898693c087e"
+size = 13839077
+unpack = "zip"
+tree = "sha256:e994349af2e66c8835aeb73f16294d008f8ce61185ff4185e17dc0c5f15db68c"
+provides = { gh = "bin/gh.exe" }
+
+[tools.compress]
+version = "0.3.0"
+decision = "sha256:cda4b5d0653488d0b49efefc0b365a4524b625407ec351cf39d71cfd2ad25f4c"
+evidence = ["sigstore"]
+
+[tools.compress.platforms."darwin/arm64"]
+url = "https://github.com/forkcloser/go-compress/releases/download/v0.3.0/compress_0.3.0_darwin_arm64.tar.gz"
+digest = "sha256:77fbc3476c7de1b19089e0cb575250909639e0bb78b15a3349d7f0f58fab1dd2"
+size = 6134752
+unpack = "tar.gz"
+tree = "sha256:c42b823fb8d8e50b864d2049f95d31dc60c35b1079f7edb2bac79dfaf699300b"
+provides = { gtar = "tar", gzip = "gzip", tar = "tar", unzip = "unzip", xz = "xz", zip = "zip", zstd = "zstd" }
+
+[tools.compress.platforms."linux/amd64"]
+url = "https://github.com/forkcloser/go-compress/releases/download/v0.3.0/compress_0.3.0_linux_amd64.tar.gz"
+digest = "sha256:3b327b918de0d27bd33d92032a948fbeed37abd85cef056723883b7034d5804b"
+size = 6919369
+unpack = "tar.gz"
+tree = "sha256:dec86061953e7054a6b26048c96e3e384f6936bc4fc2e244563add858758a21c"
+provides = { gtar = "tar", gzip = "gzip", tar = "tar", unzip = "unzip", xz = "xz", zip = "zip", zstd = "zstd" }
+
+[tools.compress.platforms."linux/arm64"]
+url = "https://github.com/forkcloser/go-compress/releases/download/v0.3.0/compress_0.3.0_linux_arm64.tar.gz"
+digest = "sha256:e2ac67733ff07cc2efb06191cc6f8e42a521aab725253d3a5398122abcd4c2c4"
+size = 6313854
+unpack = "tar.gz"
+tree = "sha256:9a158329aaa27715c151c2eec7944319f94bd83aa1f9048efc10e48ed183ee6e"
+provides = { gtar = "tar", gzip = "gzip", tar = "tar", unzip = "unzip", xz = "xz", zip = "zip", zstd = "zstd" }
+
+[tools.compress.platforms."windows/amd64"]
+url = "https://github.com/forkcloser/go-compress/releases/download/v0.3.0/compress_0.3.0_windows_amd64.tar.gz"
+digest = "sha256:9b50319bfb0bf51fa0a54f4763074173cf0caee6d0ccd64f03dc0f65a0865bc6"
+size = 7097799
+unpack = "tar.gz"
+tree = "sha256:db0a702dacfa4e3f07b11b304ecb1f5250b6ba0f54ba32c5bc37e3779b145a55"
+provides = { gtar = "tar.exe", gzip = "gzip.exe", tar = "tar.exe", unzip = "unzip.exe", xz = "xz.exe", zip = "zip.exe", zstd = "zstd.exe" }
+
+[tools.compress.platforms."windows/arm64"]
+url = "https://github.com/forkcloser/go-compress/releases/download/v0.3.0/compress_0.3.0_windows_arm64.tar.gz"
+digest = "sha256:61453b7c272ecd834c9c01a26479224bd08d4b8ab3c65c327d99087d3ea50974"
+size = 6402380
+unpack = "tar.gz"
+tree = "sha256:1639ec09b7c69c38e0d9cdc8835287b2fa3982cb8eb7abc5a59de7da763369ff"
+provides = { gtar = "tar.exe", gzip = "gzip.exe", tar = "tar.exe", unzip = "unzip.exe", xz = "xz.exe", zip = "zip.exe", zstd = "zstd.exe" }
+
+[tools.coreutils]
+version = "0.12.0"
+decision = "sha256:11def743efda7f5c4eb0fed72312cffb85f1650f205790edbea1a394d152dbde"
+evidence = ["release"]
+
+[tools.coreutils.platforms."darwin/arm64"]
+url = "https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-apple-darwin.tar.gz"
+digest = "sha256:7caea447564405b3eb50cce2a89d314df07d1b7a67090dc4cc7c82eba7014052"
+size = 6564958
+unpack = "tar.gz"
+tree = "sha256:29b0a3c6816bc1dd04b4f7488abdeeb0d1463798beb1edd1558cae2022072057"
+provides = { arch = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", b2sum = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", base32 = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", base64 = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", basename = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", basenc = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", cat = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", chgrp = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", chmod = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", chown = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", chroot = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", cksum = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", comm = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", coreutils = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", cp = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", csplit = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", cut = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", date = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", dd = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", df = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", dir = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", dircolors = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", dirname = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", du = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", echo = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", env = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", expand = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", expr = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", factor = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", false = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", fmt = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", fold = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", groups = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", head = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", hostid = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", hostname = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", id = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", install = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", join = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", kill = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", link = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", ln = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", logname = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", ls = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", md5sum = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", mkdir = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", mkfifo = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", mknod = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", mktemp = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", more = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", mv = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", nice = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", nl = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", nohup = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", nproc = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", numfmt = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", od = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", paste = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", pathchk = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", pinky = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", pr = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", printenv = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", printf = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", ptx = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", pwd = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", readlink = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", realpath = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", rm = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", rmdir = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", seq = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", sha1sum = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", sha224sum = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", sha256sum = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", sha384sum = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", sha512sum = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", shred = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", shuf = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", sleep = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", sort = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", split = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", stat = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", stdbuf = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", stty = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", sum = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", sync = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", tac = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", tail = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", tee = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", test = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", timeout = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", touch = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", tr = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", true = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", truncate = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", tsort = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", tty = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", uname = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", unexpand = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", uniq = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", unlink = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", uptime = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", users = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", vdir = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", wc = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", who = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", whoami = "coreutils-0.12.0-aarch64-apple-darwin/coreutils", yes = "coreutils-0.12.0-aarch64-apple-darwin/coreutils" }
+
+[tools.coreutils.platforms."linux/amd64"]
+url = "https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-x86_64-unknown-linux-musl.tar.gz"
+digest = "sha256:9b555b01457279bcc3e46753f0ef324fd3d02a0535111200a4632d1297263b54"
+size = 5859740
+unpack = "tar.gz"
+tree = "sha256:56f3f3ed9e5b8663dcff3c0376b4a1f837c2731ee81d625a223b2077e5ed4f92"
+provides = { arch = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", b2sum = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", base32 = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", base64 = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", basename = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", basenc = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", cat = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", chgrp = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", chmod = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", chown = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", chroot = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", cksum = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", comm = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", coreutils = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", cp = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", csplit = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", cut = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", date = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", dd = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", df = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", dir = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", dircolors = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", dirname = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", du = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", echo = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", env = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", expand = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", expr = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", factor = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", false = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", fmt = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", fold = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", groups = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", head = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", hostid = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", hostname = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", id = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", install = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", join = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", kill = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", link = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", ln = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", logname = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", ls = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", md5sum = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", mkdir = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", mkfifo = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", mknod = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", mktemp = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", more = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", mv = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", nice = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", nl = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", nohup = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", nproc = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", numfmt = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", od = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", paste = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", pathchk = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", pinky = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", pr = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", printenv = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", printf = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", ptx = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", pwd = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", readlink = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", realpath = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", rm = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", rmdir = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", seq = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", sha1sum = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", sha224sum = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", sha256sum = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", sha384sum = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", sha512sum = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", shred = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", shuf = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", sleep = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", sort = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", split = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", stat = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", stdbuf = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", stty = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", sum = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", sync = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", tac = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", tail = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", tee = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", test = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", timeout = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", touch = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", tr = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", true = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", truncate = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", tsort = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", tty = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", uname = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", unexpand = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", uniq = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", unlink = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", uptime = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", users = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", vdir = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", wc = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", who = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", whoami = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils", yes = "coreutils-0.12.0-x86_64-unknown-linux-musl/coreutils" }
+
+[tools.coreutils.platforms."linux/arm64"]
+url = "https://github.com/uutils/coreutils/releases/download/0.12.0/coreutils-0.12.0-aarch64-unknown-linux-musl.tar.gz"
+digest = "sha256:614a0224ea49f85020cfc30ca980599965fa8501131f9588db4fa41c125a7805"
+size = 5373367
+unpack = "tar.gz"
+tree = "sha256:4a6fbdb41607f8ab3a783e69c1605dab08f974d108613ce741671cdf360352f1"
+provides = { arch = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", b2sum = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", base32 = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", base64 = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", basename = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", basenc = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", cat = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", chgrp = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", chmod = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", chown = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", chroot = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", cksum = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", comm = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", coreutils = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", cp = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", csplit = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", cut = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", date = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", dd = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", df = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", dir = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", dircolors = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", dirname = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", du = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", echo = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", env = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", expand = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", expr = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", factor = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", false = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", fmt = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", fold = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", groups = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", head = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", hostid = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", hostname = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", id = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", install = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", join = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", kill = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", link = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", ln = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", logname = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", ls = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", md5sum = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", mkdir = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", mkfifo = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", mknod = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", mktemp = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", more = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", mv = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", nice = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", nl = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", nohup = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", nproc = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", numfmt = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", od = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", paste = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", pathchk = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", pinky = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", pr = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", printenv = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", printf = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", ptx = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", pwd = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", readlink = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", realpath = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", rm = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", rmdir = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", seq = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", sha1sum = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", sha224sum = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", sha256sum = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", sha384sum = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", sha512sum = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", shred = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", shuf = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", sleep = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", sort = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", split = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", stat = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", stdbuf = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", stty = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", sum = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", sync = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", tac = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", tail = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", tee = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", test = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", timeout = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", touch = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", tr = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", true = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", truncate = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", tsort = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", tty = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", uname = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", unexpand = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", uniq = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", unlink = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", uptime = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", users = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", vdir = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", wc = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", who = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", whoami = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils", yes = "coreutils-0.12.0-aarch64-unknown-linux-musl/coreutils" }
+
+[tools.cosign]
+version = "3.1.7"
+decision = "sha256:a92c8ae7a6f2b92fb8134d701fe70b4e18f5d40b3f96197fad5c6fc2227ecb49"
+evidence = ["sigstore"]
+
+[tools.cosign.platforms."darwin/arm64"]
+url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-darwin-arm64"
+digest = "sha256:b631fe3891235e5359c0564b789b958862b36cb16ef476954caac7e57c150522"
+size = 100220306
+unpack = "none"
+tree = "sha256:a3d279cc7a22158423a30ddf097600643467d014600fd43e0d3fa4aabbb52f9f"
+provides = { cosign = "cosign-darwin-arm64" }
+
+[tools.cosign.platforms."linux/amd64"]
+url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64"
+digest = "sha256:51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe"
+size = 147611357
+unpack = "none"
+tree = "sha256:fc3c7821363c7a587f1fd149dcef1c3e6e558bd3c2871c284762bb033ca0fc82"
+provides = { cosign = "cosign-linux-amd64" }
+
+[tools.cosign.platforms."linux/arm64"]
+url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-arm64"
+digest = "sha256:c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977"
+size = 138265318
+unpack = "none"
+tree = "sha256:8e3f296c54493237ef6aa4ff2c452eccf3c544622990d6689d64e424c92cfd92"
+provides = { cosign = "cosign-linux-arm64" }
+
+[tools.cosign.platforms."windows/amd64"]
+url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-windows-amd64.exe"
+digest = "sha256:be12bfd0f59136ea1c044edbca976a15b448a931239c58e020edc90dd6721695"
+size = 193268736
+unpack = "none"
+tree = "sha256:1688f4f2c881b14d017d34c7b2d313e0e2a1d7e43cb969c5e84f33a0d46a46af"
+provides = { cosign = "cosign-windows-amd64.exe" }
+
+[tools.cosign.platforms."windows/arm64"]
+url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-windows-amd64.exe"
+digest = "sha256:be12bfd0f59136ea1c044edbca976a15b448a931239c58e020edc90dd6721695"
+size = 193268736
+unpack = "none"
+tree = "sha256:1688f4f2c881b14d017d34c7b2d313e0e2a1d7e43cb969c5e84f33a0d46a46af"
+provides = { cosign = "cosign-windows-amd64.exe" }
+
+[tools.curl]
+version = "8.24.0"
+decision = "sha256:616cc64af3444450a72f2d47753118e96b07f0ac84a7a8d9f696f84da52ae1b7"
+evidence = ["attestation", "sigstore"]
+provenance = true
+
+[tools.curl.platforms."darwin/arm64"]
+url = "https://github.com/packcloser/curl/releases/download/v8.24.0/curl_8.24.0_darwin_arm64.tar.gz"
+digest = "sha256:d13dd2b188ed0ff1486de9753269e78611da7e510170a0b84c43ad57c019f15f"
+size = 1995193
+unpack = "tar.gz"
+tree = "sha256:d98b2b18d1aa9159103ed3c08d60f454ab94db46070808b9a453cf05104b3bed"
+provides = { curl = "curl_8.24.0_darwin_arm64/curl" }
+
+[tools.curl.platforms."linux/amd64"]
+url = "https://github.com/packcloser/curl/releases/download/v8.24.0/curl_8.24.0_linux_amd64.tar.gz"
+digest = "sha256:dc2c5d308d0a793de90270cc65baef7f69ad0d7d23180030ed25746c2091f30b"
+size = 2350615
+unpack = "tar.gz"
+tree = "sha256:82d8bc5e291e47cf147ac98cc101faa3121fc315a91cc95bc0737575d78725be"
+provides = { curl = "curl_8.24.0_linux_amd64/curl" }
+
+[tools.curl.platforms."linux/arm64"]
+url = "https://github.com/packcloser/curl/releases/download/v8.24.0/curl_8.24.0_linux_arm64.tar.gz"
+digest = "sha256:66bde46eb9a1ae2cc814fbfd34a7bd8e8fdde81304b3e0fb86645819eadf11ba"
+size = 2288947
+unpack = "tar.gz"
+tree = "sha256:5873fc6aae6ee8824b1a4d939b2e4430ae4df142d75da356075f66bcfcb44ce5"
+provides = { curl = "curl_8.24.0_linux_arm64/curl" }
+
+[tools.curl.platforms."windows/amd64"]
+url = "https://github.com/packcloser/curl/releases/download/v8.24.0/curl_8.24.0_windows_amd64.tar.gz"
+digest = "sha256:311be7b924de61c33ee084a6abed091b994b5d26e4231fddb6e548a9a351e662"
+size = 2200093
+unpack = "tar.gz"
+tree = "sha256:89097bdd3d2641ae3df5c3498b060952fe890f9e38758ae42a4811b128d78ad8"
+provides = { curl = "curl_8.24.0_windows_amd64/curl.exe" }
+
+[tools.curl.platforms."windows/arm64"]
+url = "https://github.com/packcloser/curl/releases/download/v8.24.0/curl_8.24.0_windows_arm64.tar.gz"
+digest = "sha256:a485d8ffae8072a31df8c5ac2fb71fcb2476a801259fdac353cd7baed608e7a0"
+size = 2118109
+unpack = "tar.gz"
+tree = "sha256:9258f5bb1dc4ecc7811083ea141152f15347552b1b168c14e2a740bc46949f85"
+provides = { curl = "curl_8.24.0_windows_arm64/curl.exe" }
+
+[tools.git-for-windows]
+version = "2.56.1.windows.2"
+decision = "sha256:89ba733b8d2b329b596ea7abb5d006c840785a3313fda95d76f14b3f547c6a6b"
+evidence = ["release"]
+
+[tools.git-for-windows.platforms."windows/amd64"]
+url = "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.tar.bz2"
+digest = "sha256:72af905d9b890c0d3f9d5107dad790cc9a6218d9fd66514556cb790e5ea91875"
+size = 207515373
+unpack = "tar.bz2"
+tree = "sha256:5e19098a21e3de26d9a9a717a4360682d01237e2060f76210f0b099474967faf"
+provides = { arch = "usr/bin/arch.exe", awk = "usr/bin/awk.exe", b2sum = "usr/bin/b2sum.exe", base32 = "usr/bin/base32.exe", base64 = "usr/bin/base64.exe", basename = "usr/bin/basename.exe", basenc = "usr/bin/basenc.exe", bash = "usr/bin/bash.exe", cat = "usr/bin/cat.exe", chgrp = "usr/bin/chgrp.exe", chmod = "usr/bin/chmod.exe", chown = "usr/bin/chown.exe", chroot = "usr/bin/chroot.exe", cksum = "usr/bin/cksum.exe", cmp = "usr/bin/cmp.exe", comm = "usr/bin/comm.exe", cp = "usr/bin/cp.exe", csplit = "usr/bin/csplit.exe", cut = "usr/bin/cut.exe", cygpath = "usr/bin/cygpath.exe", date = "usr/bin/date.exe", dd = "usr/bin/dd.exe", df = "usr/bin/df.exe", diff = "usr/bin/diff.exe", dir = "usr/bin/dir.exe", dircolors = "usr/bin/dircolors.exe", dirname = "usr/bin/dirname.exe", du = "usr/bin/du.exe", echo = "usr/bin/echo.exe", expand = "usr/bin/expand.exe", expr = "usr/bin/expr.exe", factor = "usr/bin/factor.exe", false = "usr/bin/false.exe", find = "usr/bin/find.exe", fmt = "usr/bin/fmt.exe", fold = "usr/bin/fold.exe", getconf = "usr/bin/getconf.exe", git = "cmd/git.exe", grep = "usr/bin/grep.exe", groups = "usr/bin/groups.exe", head = "usr/bin/head.exe", hostid = "usr/bin/hostid.exe", hostname = "usr/bin/hostname.exe", id = "usr/bin/id.exe", install = "usr/bin/install.exe", join = "usr/bin/join.exe", kill = "usr/bin/kill.exe", link = "usr/bin/link.exe", ln = "usr/bin/ln.exe", logname = "usr/bin/logname.exe", ls = "usr/bin/ls.exe", md5sum = "usr/bin/md5sum.exe", mkdir = "usr/bin/mkdir.exe", mkfifo = "usr/bin/mkfifo.exe", mknod = "usr/bin/mknod.exe", mktemp = "usr/bin/mktemp.exe", mv = "usr/bin/mv.exe", nice = "usr/bin/nice.exe", nl = "usr/bin/nl.exe", nohup = "usr/bin/nohup.exe", nproc = "usr/bin/nproc.exe", numfmt = "usr/bin/numfmt.exe", od = "usr/bin/od.exe", paste = "usr/bin/paste.exe", patch = "usr/bin/patch.exe", pathchk = "usr/bin/pathchk.exe", pinky = "usr/bin/pinky.exe", pr = "usr/bin/pr.exe", printenv = "usr/bin/printenv.exe", printf = "usr/bin/printf.exe", ptx = "usr/bin/ptx.exe", pwd = "usr/bin/pwd.exe", readlink = "usr/bin/readlink.exe", realpath = "usr/bin/realpath.exe", rm = "usr/bin/rm.exe", rmdir = "usr/bin/rmdir.exe", sed = "usr/bin/sed.exe", seq = "usr/bin/seq.exe", sh = "usr/bin/sh.exe", sha1sum = "usr/bin/sha1sum.exe", sha224sum = "usr/bin/sha224sum.exe", sha256sum = "usr/bin/sha256sum.exe", sha384sum = "usr/bin/sha384sum.exe", sha512sum = "usr/bin/sha512sum.exe", shred = "usr/bin/shred.exe", shuf = "usr/bin/shuf.exe", sleep = "usr/bin/sleep.exe", sort = "usr/bin/sort.exe", split = "usr/bin/split.exe", ssh-keygen = "usr/bin/ssh-keygen.exe", stat = "usr/bin/stat.exe", stdbuf = "usr/bin/stdbuf.exe", stty = "usr/bin/stty.exe", sum = "usr/bin/sum.exe", sync = "usr/bin/sync.exe", tac = "usr/bin/tac.exe", tail = "usr/bin/tail.exe", tee = "usr/bin/tee.exe", test = "usr/bin/test.exe", timeout = "usr/bin/timeout.exe", touch = "usr/bin/touch.exe", tr = "usr/bin/tr.exe", true = "usr/bin/true.exe", truncate = "usr/bin/truncate.exe", tsort = "usr/bin/tsort.exe", tty = "usr/bin/tty.exe", uname = "usr/bin/uname.exe", unexpand = "usr/bin/unexpand.exe", uniq = "usr/bin/uniq.exe", unlink = "usr/bin/unlink.exe", users = "usr/bin/users.exe", vdir = "usr/bin/vdir.exe", wc = "usr/bin/wc.exe", who = "usr/bin/who.exe", whoami = "usr/bin/whoami.exe", xargs = "usr/bin/xargs.exe", yes = "usr/bin/yes.exe" }
+outside-links = ["dev/fd", "dev/stderr", "dev/stdin", "dev/stdout", "etc/mtab"]
+
+[tools.git-for-windows.platforms."windows/arm64"]
+url = "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-arm64.tar.bz2"
+digest = "sha256:6cc5b9c246d3419efe8ecbd210edc7ae0049d54375ec39bdc531593f3cf5416f"
+size = 231171363
+unpack = "tar.bz2"
+tree = "sha256:e95b4955a7e4311355929c360678383a73dd3e3df2ddc72f85564324e510ec40"
+provides = { arch = "usr/bin/arch.exe", awk = "usr/bin/awk.exe", b2sum = "usr/bin/b2sum.exe", base32 = "usr/bin/base32.exe", base64 = "usr/bin/base64.exe", basename = "usr/bin/basename.exe", basenc = "usr/bin/basenc.exe", bash = "usr/bin/bash.exe", cat = "usr/bin/cat.exe", chgrp = "usr/bin/chgrp.exe", chmod = "usr/bin/chmod.exe", chown = "usr/bin/chown.exe", chroot = "usr/bin/chroot.exe", cksum = "usr/bin/cksum.exe", cmp = "usr/bin/cmp.exe", comm = "usr/bin/comm.exe", cp = "usr/bin/cp.exe", csplit = "usr/bin/csplit.exe", cut = "usr/bin/cut.exe", cygpath = "usr/bin/cygpath.exe", date = "usr/bin/date.exe", dd = "usr/bin/dd.exe", df = "usr/bin/df.exe", diff = "usr/bin/diff.exe", dir = "usr/bin/dir.exe", dircolors = "usr/bin/dircolors.exe", dirname = "usr/bin/dirname.exe", du = "usr/bin/du.exe", echo = "usr/bin/echo.exe", expand = "usr/bin/expand.exe", expr = "usr/bin/expr.exe", factor = "usr/bin/factor.exe", false = "usr/bin/false.exe", find = "usr/bin/find.exe", fmt = "usr/bin/fmt.exe", fold = "usr/bin/fold.exe", getconf = "usr/bin/getconf.exe", git = "cmd/git.exe", grep = "usr/bin/grep.exe", groups = "usr/bin/groups.exe", head = "usr/bin/head.exe", hostid = "usr/bin/hostid.exe", hostname = "usr/bin/hostname.exe", id = "usr/bin/id.exe", install = "usr/bin/install.exe", join = "usr/bin/join.exe", kill = "usr/bin/kill.exe", link = "usr/bin/link.exe", ln = "usr/bin/ln.exe", logname = "usr/bin/logname.exe", ls = "usr/bin/ls.exe", md5sum = "usr/bin/md5sum.exe", mkdir = "usr/bin/mkdir.exe", mkfifo = "usr/bin/mkfifo.exe", mknod = "usr/bin/mknod.exe", mktemp = "usr/bin/mktemp.exe", mv = "usr/bin/mv.exe", nice = "usr/bin/nice.exe", nl = "usr/bin/nl.exe", nohup = "usr/bin/nohup.exe", nproc = "usr/bin/nproc.exe", numfmt = "usr/bin/numfmt.exe", od = "usr/bin/od.exe", paste = "usr/bin/paste.exe", patch = "usr/bin/patch.exe", pathchk = "usr/bin/pathchk.exe", pinky = "usr/bin/pinky.exe", pr = "usr/bin/pr.exe", printenv = "usr/bin/printenv.exe", printf = "usr/bin/printf.exe", ptx = "usr/bin/ptx.exe", pwd = "usr/bin/pwd.exe", readlink = "usr/bin/readlink.exe", realpath = "usr/bin/realpath.exe", rm = "usr/bin/rm.exe", rmdir = "usr/bin/rmdir.exe", sed = "usr/bin/sed.exe", seq = "usr/bin/seq.exe", sh = "usr/bin/sh.exe", sha1sum = "usr/bin/sha1sum.exe", sha224sum = "usr/bin/sha224sum.exe", sha256sum = "usr/bin/sha256sum.exe", sha384sum = "usr/bin/sha384sum.exe", sha512sum = "usr/bin/sha512sum.exe", shred = "usr/bin/shred.exe", shuf = "usr/bin/shuf.exe", sleep = "usr/bin/sleep.exe", sort = "usr/bin/sort.exe", split = "usr/bin/split.exe", ssh-keygen = "usr/bin/ssh-keygen.exe", stat = "usr/bin/stat.exe", stdbuf = "usr/bin/stdbuf.exe", stty = "usr/bin/stty.exe", sum = "usr/bin/sum.exe", sync = "usr/bin/sync.exe", tac = "usr/bin/tac.exe", tail = "usr/bin/tail.exe", tee = "usr/bin/tee.exe", test = "usr/bin/test.exe", timeout = "usr/bin/timeout.exe", touch = "usr/bin/touch.exe", tr = "usr/bin/tr.exe", true = "usr/bin/true.exe", truncate = "usr/bin/truncate.exe", tsort = "usr/bin/tsort.exe", tty = "usr/bin/tty.exe", uname = "usr/bin/uname.exe", unexpand = "usr/bin/unexpand.exe", uniq = "usr/bin/uniq.exe", unlink = "usr/bin/unlink.exe", users = "usr/bin/users.exe", vdir = "usr/bin/vdir.exe", wc = "usr/bin/wc.exe", who = "usr/bin/who.exe", whoami = "usr/bin/whoami.exe", xargs = "usr/bin/xargs.exe", yes = "usr/bin/yes.exe" }
+outside-links = ["dev/fd", "dev/stderr", "dev/stdin", "dev/stdout", "etc/mtab"]
+
+[tools.goreleaser]
+version = "2.20.7"
+decision = "sha256:f2ff2035ad8f45cc192b88987f4fe260a1116154ba3219def38bb568fdef7010"
+evidence = ["attestation", "sigstore", "release"]
+provenance = true
+
+[tools.goreleaser.platforms."darwin/arm64"]
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Darwin_arm64.tar.gz"
+digest = "sha256:30d38311cc19305a727cba6f2ead250202d9e8842b26ff84d73b4a047e0d62fe"
+size = 28120736
+unpack = "tar.gz"
+tree = "sha256:71d8fa4f6d7ca4dbafde6aa68b9f4a0cccf880e0c59b5a06e0d647bc3439e794"
+provides = { goreleaser = "goreleaser" }
+
+[tools.goreleaser.platforms."linux/amd64"]
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Linux_x86_64.tar.gz"
+digest = "sha256:64e922d54505a8ac65e01b8d494833092c28310c49f4601a41a9d5bc7cda8553"
+size = 29440235
+unpack = "tar.gz"
+tree = "sha256:aa3a53a8388d1901a1841bb48b22ac8602e8b9a883eda3fda0f0c30fa05268ec"
+provides = { goreleaser = "goreleaser" }
+
+[tools.goreleaser.platforms."linux/arm64"]
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Linux_arm64.tar.gz"
+digest = "sha256:afd3adc9721a82a754d79bb0f5e9c985dd763e76b08fa055fcca4e3630585672"
+size = 26528940
+unpack = "tar.gz"
+tree = "sha256:7cd9ad9fb2c7fe2359cfca4b1b1f7f066b525b022d5fa6233262f227ccaa8b59"
+provides = { goreleaser = "goreleaser" }
+
+[tools.goreleaser.platforms."windows/amd64"]
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Windows_x86_64.zip"
+digest = "sha256:7c8eec455ecc93437efc4ce64c17d5f59a90f290f6b6c9b98cd91c94954d0c92"
+size = 30238940
+unpack = "zip"
+tree = "sha256:549fec8ccb01feebfa0c725b6a1a2ea4b0350a27792fea196bd4a495a2d41195"
+provides = { goreleaser = "goreleaser.exe" }
+
+[tools.goreleaser.platforms."windows/arm64"]
+url = "https://github.com/goreleaser/goreleaser/releases/download/v2.20.7/goreleaser_Windows_arm64.zip"
+digest = "sha256:ea64f5f95f9660d622527622f1e9dbda681513f773c549358d484740ff3003db"
+size = 26773487
+unpack = "zip"
+tree = "sha256:2dc43cd102c1bc08b2cac4afeab551dfed8860b04c170fbdc83b8a202aea5954"
+provides = { goreleaser = "goreleaser.exe" }
+
+[tools.jq]
+version = "1.8.2"
+decision = "sha256:c2d61fde5dbd66014c32bcbe0aeec10ab1c9e10b4a94d94aa68234521d5bca33"
+evidence = ["attestation"]
+provenance = true
+
+[tools.jq.platforms."darwin/arm64"]
+url = "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-macos-arm64"
+digest = "sha256:2d75340ba57a4b4b4c8708a21c2dc8e958a48aaa8bba13b27f77f6e4c0eca07e"
+size = 841504
+unpack = "none"
+tree = "sha256:5a39542558d17b431f585c41ab403d72c43d313314760babb1976765bba98a88"
+provides = { jq = "jq-macos-arm64" }
+
+[tools.jq.platforms."linux/amd64"]
+url = "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-amd64"
+digest = "sha256:b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f"
+size = 2267912
+unpack = "none"
+tree = "sha256:014862301b70bb6d121ff949fdffaaf76fc6745431dbffcdcaa751359e4edf4b"
+provides = { jq = "jq-linux-amd64" }
+
+[tools.jq.platforms."linux/arm64"]
+url = "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-arm64"
+digest = "sha256:8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309"
+size = 1797688
+unpack = "none"
+tree = "sha256:92ccdd7c564cd81ae9a2282dac71897788eadf8a312248191a5f8a0665bff33c"
+provides = { jq = "jq-linux-arm64" }
+
+[tools.jq.platforms."windows/amd64"]
+url = "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-windows-amd64.exe"
+digest = "sha256:a6fc67fedaf9128a3309a1e2ebb8b986aeccf70122ee46d2cb4849e423f0c627"
+size = 1035264
+unpack = "none"
+tree = "sha256:5d71bcf6638c22269b003b5140c689aff45cdde695ad4e7637b22bcc5bf4bbbe"
+provides = { jq = "jq-windows-amd64.exe" }
+
+[tools.jq.platforms."windows/arm64"]
+url = "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-windows-arm64.exe"
+digest = "sha256:083b5377392bc57cf27052b6d20a2d927770683bca844632901ff38b4b7b0ac7"
+size = 973312
+unpack = "none"
+tree = "sha256:0c111a5549a1dbcd02a612ed8fa8d6bcd619cd0cb724f1c1d38042edc73afe08"
+provides = { jq = "jq-windows-arm64.exe" }
+
+[tools.just]
+version = "1.60.0"
+decision = "sha256:a6ae030d3dbe743576cdd12790fff2f0ee13a9e1ce4ca33240b1892a79569231"
+
+[tools.just.platforms."darwin/arm64"]
+url = "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-apple-darwin.tar.gz"
+digest = "sha256:e106705404a9d8a6309378437503bc32d5e81c60afb194996ea8079f0936debd"
+size = 2384689
+unpack = "tar.gz"
+tree = "sha256:7dac2ea09b2665746c622769a2b478d62a3fad98b81484724c7dc8d65cac0948"
+provides = { just = "just" }
+
+[tools.just.platforms."linux/amd64"]
+url = "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-unknown-linux-musl.tar.gz"
+digest = "sha256:c8f0c3c43a4ad4061857a491dce23427f2828f24cff2ebb6dd8d8024ba79a131"
+size = 2806920
+unpack = "tar.gz"
+tree = "sha256:84ec7bd9cb9ec9042f384cc05f9510c6bb18d6d545d797238673104c4cb82459"
+provides = { just = "just" }
+
+[tools.just.platforms."linux/arm64"]
+url = "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-unknown-linux-musl.tar.gz"
+digest = "sha256:0f87f3faa0b6de4316e75e599543d9011476299702015191ad085870466125ca"
+size = 2553285
+unpack = "tar.gz"
+tree = "sha256:e58b04bb450b4dd204dde029a57e8a14d99c278cc9a3737d7c58862621d9ff6b"
+provides = { just = "just" }
+
+[tools.just.platforms."windows/amd64"]
+url = "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-pc-windows-msvc.zip"
+digest = "sha256:a23fd42ff359286f4e5144c95d577c5dcda5f8ad4087c0c57ed03178c71adec0"
+size = 2520936
+unpack = "zip"
+tree = "sha256:e7fe086f9dbd357b897ad654bb6fa5667c5178375651f91bee61cbb4da53a091"
+provides = { just = "just.exe" }
+
+[tools.just.platforms."windows/arm64"]
+url = "https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-pc-windows-msvc.zip"
+digest = "sha256:8f7fa830382e21a57e8ab72f62cbb2b624d84e990740c553560b3b0562347027"
+size = 2298278
+unpack = "zip"
+tree = "sha256:f0f5bbdca89822b2da403ea9c08a9797cb36a9181981a2db9948ad9ed6be50f5"
+provides = { just = "just.exe" }
+
+[tools.lychee]
+version = "0.24.2"
+decision = "sha256:8d4f738cb0e5173d0be3eb7768109a3c6f5138fadf817b20c00bc220ca7d1f20"
+
+[tools.lychee.platforms."darwin/arm64"]
+url = "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-aarch64-apple-darwin.tar.gz"
+digest = "sha256:c9d3740ea2d891854d37116c9fba840f37b6e7c89d330e7db84ac333631c4977"
+size = 6992530
+unpack = "tar.gz"
+tree = "sha256:3410db9de07f8f057154082dc2c5fcaf008e677ca19a5db249103743fdbe18b3"
+provides = { lychee = "lychee-aarch64-apple-darwin/lychee" }
+
+[tools.lychee.platforms."linux/amd64"]
+url = "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-musl.tar.gz"
+digest = "sha256:73657a111819a30c47c08352896796f23d64e4eb2b3ed39b6d32149241566fc5"
+size = 7705781
+unpack = "tar.gz"
+tree = "sha256:5ee7a2d93773c27c79d4fbfff45bdf787275df983b3bf76eea628d4c06e14808"
+provides = { lychee = "lychee-x86_64-unknown-linux-musl/lychee" }
+
+[tools.lychee.platforms."linux/arm64"]
+url = "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-aarch64-unknown-linux-musl.tar.gz"
+digest = "sha256:5d0b0e3aeab240f41920c633a6eaf97599be6eedda034b36e858ede7dba5e535"
+size = 6962068
+unpack = "tar.gz"
+tree = "sha256:99679bc67ec57981d0cbcb1c724680cc552a371bb5be4aebf0adc049a8bef5dd"
+provides = { lychee = "lychee-aarch64-unknown-linux-musl/lychee" }
+
+[tools.lychee.platforms."windows/amd64"]
+url = "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-pc-windows-msvc.zip"
+digest = "sha256:32975d1493ee1a975d6bb41e4fb56fe419cb442ded628bb772ba2e614acfacad"
+size = 6868524
+unpack = "zip"
+tree = "sha256:7c4380fb9b8ef6a2b2f9dc5b57ec945e89239fd4c359bfcef8ec483d58f1162e"
+provides = { lychee = "lychee-x86_64-pc-windows-msvc/lychee.exe" }
+
+[tools.lychee.platforms."windows/arm64"]
+url = "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-pc-windows-msvc.zip"
+digest = "sha256:32975d1493ee1a975d6bb41e4fb56fe419cb442ded628bb772ba2e614acfacad"
+size = 6868524
+unpack = "zip"
+tree = "sha256:7c4380fb9b8ef6a2b2f9dc5b57ec945e89239fd4c359bfcef8ec483d58f1162e"
+provides = { lychee = "lychee-x86_64-pc-windows-msvc/lychee.exe" }
+
+[tools.openssh]
+version = "10.6.2.4"
+decision = "sha256:2ec422f16cf25e15996a04f1078587a9f6aef54261184be71a50814f154e6e6b"
+evidence = ["attestation", "sigstore"]
+provenance = true
+
+[tools.openssh.platforms."darwin/arm64"]
+url = "https://github.com/packcloser/openssh/releases/download/v10.6.2.4/openssh_10.6.2.4_darwin_arm64.tar.gz"
+digest = "sha256:2587ceaa7711311b3fa3f1b64194e75c762a7c86d3ff37f0f2028189f48077e3"
+size = 5934778
+unpack = "tar.gz"
+tree = "sha256:4226a0080418dd9102cd8929feb934782f2941ddd06132bb287e6ecaeb8d8ed8"
+provides = { ssh = "openssh_10.6.2.4_darwin_arm64/bin/ssh", ssh-keygen = "openssh_10.6.2.4_darwin_arm64/bin/ssh-keygen" }
+
+[tools.ossein]
+version = "0.3.5"
+decision = "sha256:37306f5068fcd3663b6c05e21cf0bc0c14c574e3a46da22340875e6e499eae64"
+evidence = ["attestation", "sigstore"]
+provenance = true
+
+[tools.ossein.platforms."darwin/arm64"]
+url = "https://github.com/farcloser/ossein/releases/download/v0.3.5/ossein_0.3.5_darwin_arm64.tar.gz"
+digest = "sha256:e109cd32a1986dc85ee2647191c05f835d61de049def9cbbb30f958311ab8059"
+size = 20298861
+unpack = "tar.gz"
+tree = "sha256:d42c496692f79981211269ac86b2e9fe263a93aff8664ec4bd3c393e3f00e6b7"
+provides = { docker = "ossein-docker", ossein = "ossein", ossein-docker = "ossein-docker" }
+
+[tools.quint]
+version = "0.35.1"
+decision = "sha256:e82158c348696b122fbdbb4be2fde92a604c552618c5f1207ad802220bca6b12"
+
+[tools.quint.platforms."darwin/arm64"]
+url = "https://github.com/quint-co/quint/releases/download/v0.35.1/quint-macos-arm64"
+digest = "sha256:f0cb5509e18d40ceefee9e0c093197c91459de730211f093f1e0133df55bd2ba"
+size = 101523154
+unpack = "none"
+tree = "sha256:bbe13881a88ad4ff0adc81b7a4a9f8a7207d8f5b10a8578eec35e6e97f259c00"
+provides = { quint = "quint-macos-arm64" }
+
+[tools.quint.platforms."linux/amd64"]
+url = "https://github.com/quint-co/quint/releases/download/v0.35.1/quint-linux-amd64"
+digest = "sha256:f0fd6a0ce630fe581efb36af075d61a33a1d7070645deaca733d94b7860a6ec5"
+size = 140746152
+unpack = "none"
+tree = "sha256:5b4f517fe70276060411ef3fb001249431a877cdeca9dd82e6f3aaea0e738982"
+provides = { quint = "quint-linux-amd64" }
+
+[tools.quint.platforms."linux/arm64"]
+url = "https://github.com/quint-co/quint/releases/download/v0.35.1/quint-linux-arm64"
+digest = "sha256:e8622b4e12c208e747de48a850646b4e41fef2cda48b0a3c2a9d5a310c6c357c"
+size = 140844456
+unpack = "none"
+tree = "sha256:510bc30c6de71d50ac08a6877e9b3f2afe653147d1e4f8478852e08f334259c1"
+provides = { quint = "quint-linux-arm64" }
+
+[tools.quint.platforms."windows/amd64"]
+url = "https://github.com/quint-co/quint/releases/download/v0.35.1/quint-pc-amd64.exe"
+digest = "sha256:c8211c3c47b5b61ceb4dff002dfc41d2c2c563a8d975113be113974c7e2dde50"
+size = 114244178
+unpack = "none"
+tree = "sha256:bcce5745bb5d0eb24d6bd7dca2fbccf8abfc6f7fbb13787c4fe2c960e0356693"
+provides = { quint = "quint-pc-amd64.exe" }
+
+[tools.shellcheck]
+version = "0.12.0"
+decision = "sha256:404d9848ed1efe3c670942b0bf8f97c1965e59e28674799919275caec56e2334"
+
+[tools.shellcheck.platforms."darwin/arm64"]
+url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.aarch64.tar.gz"
+digest = "sha256:c014f7e5f766d68c9ce6f2cd322f8c2b7e531dc7ad7f008b30ec76b6d606a307"
+size = 9515534
+unpack = "tar.gz"
+tree = "sha256:51d072a3744490d76b8f6d8d60733178e3ef267558cab9a93f0649ee1fa6dc70"
+provides = { shellcheck = "shellcheck-v0.12.0/shellcheck" }
+
+[tools.shellcheck.platforms."linux/amd64"]
+url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.gz"
+digest = "sha256:11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e"
+size = 2030480
+unpack = "tar.gz"
+tree = "sha256:311366f80e4312a21e92a6baa853a385a48552269e228ce15dfb928384da14ff"
+provides = { shellcheck = "shellcheck-v0.12.0/shellcheck" }
+
+[tools.shellcheck.platforms."linux/arm64"]
+url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.aarch64.tar.gz"
+digest = "sha256:67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed"
+size = 2262890
+unpack = "tar.gz"
+tree = "sha256:b86661965151a63e5fac58e5fe0a81c7ad088b525a1363cae83215d148d8ff74"
+provides = { shellcheck = "shellcheck-v0.12.0/shellcheck" }
+
+[tools.shellcheck.platforms."windows/amd64"]
+url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip"
+digest = "sha256:42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507"
+size = 2061605
+unpack = "zip"
+tree = "sha256:3e993088cd5c5bb4f7ccca871a9e1af1cc0ab1c57d4c0dd1235626965ae7ab92"
+provides = { shellcheck = "shellcheck.exe" }
+
+[tools.shellcheck.platforms."windows/arm64"]
+url = "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip"
+digest = "sha256:42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507"
+size = 2061605
+unpack = "zip"
+tree = "sha256:3e993088cd5c5bb4f7ccca871a9e1af1cc0ab1c57d4c0dd1235626965ae7ab92"
+provides = { shellcheck = "shellcheck.exe" }
+
+[tools.syft]
+version = "1.58.0"
+decision = "sha256:cd071eb6e6338abf2e2b311d963ca8ad2b1980f86696e7bad27d72b9aec78d0f"
+evidence = ["sigstore"]
+
+[tools.syft.platforms."darwin/arm64"]
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_darwin_arm64.tar.gz"
+digest = "sha256:24818be31c9473ad791e80802412e0942da8a2747facb53432b0c3053a699053"
+size = 28497959
+unpack = "tar.gz"
+tree = "sha256:8dd2fdc38efbad82911fb87ae95d1e8ed91e0f6d6eb94d708713881bed7b779a"
+provides = { syft = "syft" }
+
+[tools.syft.platforms."linux/amd64"]
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz"
+digest = "sha256:8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8"
+size = 31785991
+unpack = "tar.gz"
+tree = "sha256:02015cd9c791d926c657a1561fd6ad028546b117691ec071cd81ec9b31b26af5"
+provides = { syft = "syft" }
+
+[tools.syft.platforms."linux/arm64"]
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_arm64.tar.gz"
+digest = "sha256:3d9c44f7ce58599d3bd81461dfec1db79d0df5590485376831b079896448b1e2"
+size = 28895079
+unpack = "tar.gz"
+tree = "sha256:9db813647fac0f1077f8f248a8417dbf527ab80cbb3e6e5ed4762e60344f76aa"
+provides = { syft = "syft" }
+
+[tools.syft.platforms."windows/amd64"]
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_windows_amd64.zip"
+digest = "sha256:ded1dc54ffa38b527ec49d075ae3725ed1b772582c0388a848cfdaebbae73d5f"
+size = 30624992
+unpack = "zip"
+tree = "sha256:b9f5afcc75d172b117bc7858da359a1aa3ea86355352ae243982c3d62670c695"
+provides = { syft = "syft.exe" }
+
+[tools.syft.platforms."windows/arm64"]
+url = "https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_windows_arm64.zip"
+digest = "sha256:3e22ca65ced65243dcad2002f8e2b80b705aa8666c80d22fde418c83fe179254"
+size = 27454030
+unpack = "zip"
+tree = "sha256:ec33e4b0a3303bb15074b223a276582ff393f5323ec9c47181a33651bd764d86"
+provides = { syft = "syft.exe" }

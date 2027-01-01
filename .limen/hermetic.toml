@@ -1,0 +1,353 @@
+# DO NOT EDIT MANUALLY.
+# The canonical tool set, identical in every repository, which includes it
+# from .hermetic/hermetic.toml; its lock is beside it and is resolved in limen
+# alone. A repository's own tools, or a canonical one at another version
+# (`overrides`), go in its own manifest, never here.
+schema = 1
+platforms = ["darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"]
+# A release of one of our own organizations is taken as soon as it exists: the
+# cooldown guards against a third party's release pulled or replaced, and ours
+# carries no risk we do not already own.
+cooldown = { "github:corecloser/*" = "0", "github:duncanite/*" = "0", "github:farcloser/*" = "0", "github:forkcloser/*" = "0", "github:mycophonic/*" = "0", "github:packcloser/*" = "0" }
+# The tools the recipes compile (.limen/tools) are run by name.
+path = ["{project}/.build/tools"]
+# HOME passes, and go reads a settings file under it: a GOSUMDB, a GOPROXY or
+# a GOFLAGS written there with `go env -w` would reach every recipe. A
+# project that needs one (GOPRIVATE, say) sets it in its own manifest.
+env = { GOENV = "off" }
+# What reaches a recipe from outside, each set by someone named here; nothing
+# else of a caller's environment does. A variable a .justfile exports is set
+# inside and is not one of these; one only the machine sets (its caches, a
+# sandbox's temporary directory) is its own configuration's to pass.
+pass-env = [
+    # A recipe's knob, set on the invocation for one run (book/recipes.md),
+    # and the pull requests a release leaves open (book/releasing.md).
+    "CGO_ENABLED", "BUILD_GO_FLAGS", "BUILD_GO_LDFLAGS",
+    "TEST_GO_COVER_MIN", "TEST_GO_FUZZ_MEMORY", "TEST_GO_FUZZ_TIME", "TEST_GO_FUZZ_WORKERS", "TEST_GO_TIMEOUT",
+    "PARKED_PRS",
+    # brew, which whoever runs the homebrew recipes hands in as a file
+    # (book/homebrew.md).
+    "BREW_BIN",
+    # What the canonical workflows set on a step: the Go caches' place on
+    # Windows (its cache image), the links lane's base, a job's tokens, and
+    # what the Apple release unlocked and where.
+    "GOCACHE", "GOMODCACHE",
+    "SECURITY_LINKS_BASE",
+    "GH_TOKEN", "GITHUB_TOKEN",
+    "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL",
+    "APPLE_SIGN_IDENTITY", "APPLE_SIGN_TEAM", "APPLE_SIGNING_KEYCHAIN", "APPLE_PROVISIONING_PROFILE_PATH",
+    "APPLE_NOTARY_KEY", "APPLE_NOTARY_KEY_ID", "APPLE_NOTARY_ISSUER_ID",
+]
+
+# A host that has neither a hybrid key exchange nor a long curve, said once
+# for every package fetched from it and for no other host.
+[opt-out.tls-legacy]
+"github.com" = "it has neither a hybrid key exchange nor a long curve"
+"api.github.com" = "it has neither a hybrid key exchange nor a long curve"
+
+# Where GitHub keeps the attestations its API points at.
+[opt-out.tls-classical]
+"tmaproduction.blob.core.windows.net" = "it has no hybrid key exchange"
+
+# The programs of the host the recipes run by name. Nothing vouches for them.
+[system.darwin]
+awk = "/usr/bin/awk"
+bash = "/bin/bash"
+cmp = "/usr/bin/cmp"
+codesign = "/usr/bin/codesign"
+diff = "/usr/bin/diff"
+ditto = "/usr/bin/ditto"
+find = "/usr/bin/find"
+getconf = "/usr/bin/getconf"
+git = "/usr/bin/git"
+grep = "/usr/bin/grep"
+security = "/usr/bin/security"
+sed = "/usr/bin/sed"
+sh = "/bin/sh"
+xcode-select = "/usr/bin/xcode-select"
+xcrun = "/usr/bin/xcrun"
+
+# gcc, with the as and ld it runs by name: the race detector builds with cgo.
+# cc, the same compiler under the name rustc links a host build with (a build
+# script, a proc-macro, the tests). A host may lack them: only what builds
+# with cgo, or a Rust lane, then fails.
+[system.linux]
+as = { file = "/usr/bin/as", optional = true }
+awk = "/usr/bin/awk"
+bash = "/bin/bash"
+cc = { file = "/usr/bin/cc", optional = true }
+cmp = "/usr/bin/cmp"
+diff = "/usr/bin/diff"
+find = "/usr/bin/find"
+gcc = { file = "/usr/bin/gcc", optional = true }
+getconf = "/usr/bin/getconf"
+git = "/usr/bin/git"
+grep = "/usr/bin/grep"
+ld = { file = "/usr/bin/ld", optional = true }
+sed = "/usr/bin/sed"
+sh = "/bin/sh"
+ssh = "/usr/bin/ssh"
+ssh-keygen = "/usr/bin/ssh-keygen"
+
+# The compiler the race detector builds with, where GitHub's runner image has
+# it. A host may lack it.
+[system.windows]
+gcc = { file = 'C:\mingw64\bin\gcc.exe', optional = true }
+
+[tools.goreleaser]
+source = "https://github.com/goreleaser/goreleaser/releases/download/{tag}/goreleaser_{os}_{arch}.{ext}"
+version = "2.20.7"
+tag = "v{version}"
+ext = { default = "tar.gz", windows = "zip" }
+provides = { goreleaser = "goreleaser{exe}" }
+names.os = { darwin = "Darwin", linux = "Linux", windows = "Windows" }
+names.arch = { amd64 = "x86_64" }
+
+[tools.goreleaser.authenticity.attestation]
+source = { repository = "goreleaser/goreleaser", id = 77071454, owner-id = 24697112, ref = "refs/tags/{tag}" }
+signer = { workflow = "goreleaser/goreleaser/.github/workflows/release.yml" }
+
+[tools.goreleaser.authenticity.sigstore]
+bundle = "https://github.com/goreleaser/goreleaser/releases/download/{tag}/checksums.txt.sigstore.json"
+checksums = "https://github.com/goreleaser/goreleaser/releases/download/{tag}/checksums.txt"
+source = { repository = "goreleaser/goreleaser", id = 77071454, owner-id = 24697112, ref = "refs/tags/{tag}" }
+signer = { workflow = "goreleaser/goreleaser/.github/workflows/release.yml" }
+
+[tools.goreleaser.authenticity.release]
+repository = "goreleaser/goreleaser"
+id = 77071454
+owner-id = 24697112
+
+[tools.jq]
+source = "https://github.com/jqlang/jq/releases/download/{tag}/jq-{os}-{arch}{exe}"
+version = "1.8.2"
+tag = "jq-{version}"
+unpack = "none"
+provides = { jq = "jq-{os}-{arch}{exe}" }
+names.os = { darwin = "macos" }
+
+[tools.jq.authenticity.attestation]
+source = { repository = "jqlang/jq", id = 5101141, owner-id = 104800540, ref = "refs/tags/{tag}" }
+signer = { workflow = "jqlang/jq/.github/workflows/ci.yml" }
+
+[tools.just]
+source = "https://github.com/casey/just/releases/download/{version}/just-{version}-{arch}-{os}.{ext}"
+version = "1.60.0"
+ext = { default = "tar.gz", windows = "zip" }
+provides = { just = "just{exe}" }
+names.os = { darwin = "apple-darwin", linux = "unknown-linux-musl", windows = "pc-windows-msvc" }
+names.arch = { amd64 = "x86_64", arm64 = "aarch64" }
+opt-out.authenticity = "just publishes checksums and no signature"
+
+[tools.cli]
+source = "https://github.com/cli/cli/releases/download/{tag}/gh_{version}_{os}_{arch}.{ext}"
+version = "2.108.0"
+tag = "v{version}"
+ext = { default = "zip", linux = "tar.gz" }
+provides = { gh = "gh_{version}_{os}_{arch}/bin/gh{exe}" }
+names.os = { darwin = "macOS" }
+
+[tools.cli.authenticity.attestation]
+source = { repository = "cli/cli", id = 212613049, owner-id = 59704711, ref = "refs/heads/trunk" }
+signer = { workflow = "cli/cli/.github/workflows/deployment.yml" }
+
+[tools.cli.authenticity.release]
+repository = "cli/cli"
+id = 212613049
+owner-id = 59704711
+
+[tools.cli.platform."windows/amd64"]
+provides = { gh = "bin/gh.exe" }
+
+[tools.cli.platform."windows/arm64"]
+provides = { gh = "bin/gh.exe" }
+
+[tools.curl]
+source = "https://github.com/packcloser/curl/releases/download/{tag}/curl_{version}_{os}_{arch}.tar.gz"
+version = "8.24.0"
+tag = "v{version}"
+unpack = "tar.gz"
+provides = { curl = "curl_{version}_{os}_{arch}/curl{exe}" }
+
+[tools.curl.authenticity.attestation]
+source = { repository = "packcloser/curl", id = 1368697612, owner-id = 361740014, ref = "refs/tags/{tag}" }
+signer = { workflow = "farcloser/limen/.github/workflows/limen-release-matrix.yaml" }
+
+[tools.curl.authenticity.sigstore]
+bundle = "https://github.com/packcloser/curl/releases/download/{tag}/checksums.txt.sigstore.json"
+checksums = "https://github.com/packcloser/curl/releases/download/{tag}/checksums.txt"
+source = { repository = "packcloser/curl", id = 1368697612, owner-id = 361740014, ref = "refs/tags/{tag}" }
+signer = { workflow = "farcloser/limen/.github/workflows/limen-release-matrix.yaml" }
+
+# macOS alone: the ssh git pushes with and the ssh-keygen it signs with. An
+# agent that holds a key admits a client by its signature, and the host's
+# ssh carries none it knows. Linux runs the host's two, named above.
+[tools.openssh]
+source = "https://github.com/packcloser/openssh/releases/download/{tag}/openssh_{version}_{os}_{arch}.tar.gz"
+version = "10.6.2.4"
+tag = "v{version}"
+unpack = "tar.gz"
+exclude = { "linux/amd64" = "packcloser/openssh is built for macOS, and the host has ssh", "linux/arm64" = "packcloser/openssh is built for macOS, and the host has ssh", "windows/amd64" = "packcloser/openssh is built for macOS, and Git for Windows has ssh", "windows/arm64" = "packcloser/openssh is built for macOS, and Git for Windows has ssh" }
+provides = { ssh = "openssh_{version}_{os}_{arch}/bin/ssh", ssh-keygen = "openssh_{version}_{os}_{arch}/bin/ssh-keygen" }
+
+[tools.openssh.authenticity.attestation]
+source = { repository = "packcloser/openssh", id = 784679358, owner-id = 361740014, ref = "refs/tags/{tag}" }
+signer = { workflow = "farcloser/limen/.github/workflows/limen-release-apple.yaml" }
+
+[tools.openssh.authenticity.sigstore]
+bundle = "https://github.com/packcloser/openssh/releases/download/{tag}/checksums.txt.sigstore.json"
+checksums = "https://github.com/packcloser/openssh/releases/download/{tag}/checksums.txt"
+source = { repository = "packcloser/openssh", id = 784679358, owner-id = 361740014, ref = "refs/tags/{tag}" }
+signer = { workflow = "farcloser/limen/.github/workflows/limen-release-apple.yaml" }
+
+[tools.ossein]
+source = "https://github.com/farcloser/ossein/releases/download/{tag}/ossein_{version}_{os}_{arch}.tar.gz"
+version = "0.3.5"
+tag = "v{version}"
+unpack = "tar.gz"
+exclude = { "linux/amd64" = "ossein is macOS virtualization", "linux/arm64" = "ossein is macOS virtualization", "windows/amd64" = "ossein is macOS virtualization", "windows/arm64" = "ossein is macOS virtualization" }
+provides = { ossein = "ossein", ossein-docker = "ossein-docker", docker = "ossein-docker" }
+
+[tools.ossein.authenticity.attestation]
+source = { repository = "farcloser/ossein", id = 1319675805, owner-id = 142760738, ref = "refs/tags/{tag}" }
+signer = { workflow = "farcloser/ossein/.github/workflows/release.yaml" }
+
+[tools.ossein.authenticity.sigstore]
+bundle = "https://github.com/farcloser/ossein/releases/download/{tag}/checksums.txt.sigstore.json"
+checksums = "https://github.com/farcloser/ossein/releases/download/{tag}/checksums.txt"
+source = { repository = "farcloser/ossein", id = 1319675805, owner-id = 142760738, ref = "refs/tags/{tag}" }
+signer = { workflow = "farcloser/ossein/.github/workflows/release.yaml" }
+
+[tools.coreutils]
+source = "https://github.com/uutils/coreutils/releases/download/{version}/coreutils-{version}-{arch}-{os}.tar.gz"
+version = "0.12.0"
+unpack = "tar.gz"
+exclude = { "windows/amd64" = "Git for Windows provides the coreutils there", "windows/arm64" = "Git for Windows provides the coreutils there" }
+provides = { "coreutils-{version}-{arch}-{os}/coreutils" = ["coreutils", "arch", "b2sum", "base32", "base64", "basename", "basenc", "cat", "chgrp", "chmod", "chown", "chroot", "cksum", "comm", "cp", "csplit", "cut", "date", "dd", "df", "dir", "dircolors", "dirname", "du", "echo", "env", "expand", "expr", "factor", "false", "fmt", "fold", "groups", "head", "hostid", "hostname", "id", "install", "join", "kill", "link", "ln", "logname", "ls", "md5sum", "mkdir", "mkfifo", "mknod", "mktemp", "more", "mv", "nice", "nl", "nohup", "nproc", "numfmt", "od", "paste", "pathchk", "pinky", "pr", "printenv", "printf", "ptx", "pwd", "readlink", "realpath", "rm", "rmdir", "seq", "sha1sum", "sha224sum", "sha256sum", "sha384sum", "sha512sum", "shred", "shuf", "sleep", "sort", "split", "stat", "stdbuf", "stty", "sum", "sync", "tac", "tail", "tee", "test", "timeout", "touch", "tr", "true", "truncate", "tsort", "tty", "uname", "unexpand", "uniq", "unlink", "uptime", "users", "vdir", "wc", "who", "whoami", "yes"] }
+names.os = { darwin = "apple-darwin", linux = "unknown-linux-musl" }
+names.arch = { amd64 = "x86_64", arm64 = "aarch64" }
+
+[tools.coreutils.authenticity.release]
+repository = "uutils/coreutils"
+id = 11847500
+owner-id = 5148717
+
+[tools.shellcheck]
+source = "https://github.com/koalaman/shellcheck/releases/download/{tag}/shellcheck-{tag}.{os}.{arch}.tar.gz"
+version = "0.12.0"
+tag = "v{version}"
+unpack = "tar.gz"
+provides = { shellcheck = "shellcheck-{tag}/shellcheck" }
+names.arch = { amd64 = "x86_64", arm64 = "aarch64" }
+opt-out.authenticity = "shellcheck publishes no signature and no checksum"
+
+# One build for Windows, for x86-64, which arm64 runs emulated.
+[tools.shellcheck.platform."windows/amd64"]
+source = "https://github.com/koalaman/shellcheck/releases/download/{tag}/shellcheck-{tag}.zip"
+unpack = "zip"
+provides = { shellcheck = "shellcheck.exe" }
+
+[tools.shellcheck.platform."windows/arm64"]
+source = "https://github.com/koalaman/shellcheck/releases/download/{tag}/shellcheck-{tag}.zip"
+unpack = "zip"
+provides = { shellcheck = "shellcheck.exe" }
+opt-out.emulation = "shellcheck publishes one Windows build, for x86-64"
+
+[tools.lychee]
+source = "https://github.com/lycheeverse/lychee/releases/download/{tag}/lychee-{arch}-{os}.{ext}"
+version = "0.24.2"
+tag = "lychee-v{version}"
+ext = { default = "tar.gz", windows = "zip" }
+provides = { lychee = "lychee-{arch}-{os}/lychee{exe}" }
+names.os = { darwin = "apple-darwin", linux = "unknown-linux-musl", windows = "pc-windows-msvc" }
+names.arch = { amd64 = "x86_64", arm64 = "aarch64" }
+opt-out.authenticity = "lychee publishes checksums and no signature"
+
+# No build for Windows on arm64, which runs the x86-64 one emulated.
+[tools.lychee.platform."windows/arm64"]
+source = "https://github.com/lycheeverse/lychee/releases/download/{tag}/lychee-x86_64-pc-windows-msvc.zip"
+provides = { lychee = "lychee-x86_64-pc-windows-msvc/lychee.exe" }
+opt-out.emulation = "lychee publishes no Windows build for arm64"
+
+[tools.quint]
+source = "https://github.com/quint-co/quint/releases/download/{tag}/quint-{os}-{arch}{exe}"
+version = "0.35.1"
+tag = "v{version}"
+unpack = "none"
+exclude = { "windows/arm64" = "quint publishes no Windows build for arm64" }
+provides = { quint = "quint-{os}-{arch}{exe}" }
+names.os = { darwin = "macos", windows = "pc" }
+opt-out.authenticity = "quint publishes no signature and no checksum"
+
+[tools.cosign]
+source = "https://github.com/sigstore/cosign/releases/download/{tag}/cosign-{os}-{arch}{exe}"
+version = "3.1.7"
+tag = "v{version}"
+unpack = "none"
+provides = { cosign = "cosign-{os}-{arch}{exe}" }
+
+# No build for Windows on arm64, which runs the x86-64 one emulated.
+[tools.cosign.platform."windows/arm64"]
+source = "https://github.com/sigstore/cosign/releases/download/{tag}/cosign-windows-amd64.exe"
+provides = { cosign = "cosign-windows-amd64.exe" }
+opt-out.emulation = "cosign publishes no Windows build for arm64"
+
+# sigstore signs its releases as a service account of Google's, no workflow.
+[tools.cosign.authenticity.sigstore]
+bundle = "{url}.sigstore.json"
+signer = { issuer = "https://accounts.google.com", subject = "keyless@projectsigstore.iam.gserviceaccount.com" }
+
+[tools.syft]
+source = "https://github.com/anchore/syft/releases/download/{tag}/syft_{version}_{os}_{arch}.{ext}"
+version = "1.58.0"
+tag = "v{version}"
+ext = { default = "tar.gz", windows = "zip" }
+provides = { syft = "syft{exe}" }
+
+# anchore releases from its main branch, on runners of its own.
+[tools.syft.authenticity.sigstore]
+bundle = "https://github.com/anchore/syft/releases/download/{tag}/syft_{version}_checksums.txt.sigstore.json"
+checksums = "https://github.com/anchore/syft/releases/download/{tag}/syft_{version}_checksums.txt"
+source = { repository = "anchore/syft", id = 262126497, owner-id = 16208487, ref = "refs/heads/main" }
+signer = { workflow = "anchore/syft/.github/workflows/release.yaml", runners = "any" }
+
+# tar, gtar, xz, gzip, zstd, zip and unzip, one pure-Go build on every platform.
+[tools.compress]
+source = "https://github.com/forkcloser/go-compress/releases/download/{tag}/compress_{version}_{os}_{arch}.tar.gz"
+version = "0.3.0"
+tag = "v{version}"
+unpack = "tar.gz"
+provides = { tar = "tar{exe}", gtar = "tar{exe}", xz = "xz{exe}", gzip = "gzip{exe}", zstd = "zstd{exe}", zip = "zip{exe}", unzip = "unzip{exe}" }
+
+# Released when the repository was forkcloser/compress, the name its signature holds.
+[tools.compress.authenticity.sigstore]
+bundle = "https://github.com/forkcloser/go-compress/releases/download/{tag}/checksums.txt.sigstore.json"
+checksums = "https://github.com/forkcloser/go-compress/releases/download/{tag}/checksums.txt"
+source = { repository = "forkcloser/compress", id = 1415279444, owner-id = 312212628, ref = "refs/tags/{tag}" }
+signer = { workflow = "forkcloser/compress/.github/workflows/release.yaml" }
+
+# Windows alone: bash, git and the GNU coreutils of MSYS2, under the names
+# uutils answers to elsewhere, with the host's programs of the other systems
+# and the cygpath just translates a recipe's interpreter with. patch and xargs
+# too: elsewhere a project names the host's, and here nothing but this entry
+# can name a program of this tree. The file's name is not made of the version's
+# (`*`), and the tree holds the links of a POSIX root, which point out of it.
+[tools.git-for-windows]
+source = "https://github.com/git-for-windows/git/releases/download/{tag}/Git-*-{arch}.tar.bz2"
+version = "2.56.1.windows.2"
+tag = "v{version}"
+unpack = "tar.bz2"
+outside-links = ["dev/fd", "dev/stdin", "dev/stdout", "dev/stderr", "etc/mtab"]
+exclude = { "darwin/arm64" = "the host has git and a shell, and uutils the coreutils", "linux/amd64" = "the host has git and a shell, and uutils the coreutils", "linux/arm64" = "the host has git and a shell, and uutils the coreutils" }
+provides = { bash = "usr/bin/bash.exe", sh = "usr/bin/sh.exe", git = "cmd/git.exe", sed = "usr/bin/sed.exe", grep = "usr/bin/grep.exe", awk = "usr/bin/awk.exe", diff = "usr/bin/diff.exe", cmp = "usr/bin/cmp.exe", cygpath = "usr/bin/cygpath.exe", find = "usr/bin/find.exe", getconf = "usr/bin/getconf.exe", ssh-keygen = "usr/bin/ssh-keygen.exe", patch = "usr/bin/patch.exe", xargs = "usr/bin/xargs.exe", arch = "usr/bin/arch.exe", b2sum = "usr/bin/b2sum.exe", base32 = "usr/bin/base32.exe", base64 = "usr/bin/base64.exe", basename = "usr/bin/basename.exe", basenc = "usr/bin/basenc.exe", cat = "usr/bin/cat.exe", chgrp = "usr/bin/chgrp.exe", chmod = "usr/bin/chmod.exe", chown = "usr/bin/chown.exe", chroot = "usr/bin/chroot.exe", cksum = "usr/bin/cksum.exe", comm = "usr/bin/comm.exe", cp = "usr/bin/cp.exe", csplit = "usr/bin/csplit.exe", cut = "usr/bin/cut.exe", date = "usr/bin/date.exe", dd = "usr/bin/dd.exe", df = "usr/bin/df.exe", dir = "usr/bin/dir.exe", dircolors = "usr/bin/dircolors.exe", dirname = "usr/bin/dirname.exe", du = "usr/bin/du.exe", echo = "usr/bin/echo.exe", expand = "usr/bin/expand.exe", expr = "usr/bin/expr.exe", factor = "usr/bin/factor.exe", false = "usr/bin/false.exe", fmt = "usr/bin/fmt.exe", fold = "usr/bin/fold.exe", groups = "usr/bin/groups.exe", head = "usr/bin/head.exe", hostid = "usr/bin/hostid.exe", hostname = "usr/bin/hostname.exe", id = "usr/bin/id.exe", install = "usr/bin/install.exe", join = "usr/bin/join.exe", kill = "usr/bin/kill.exe", link = "usr/bin/link.exe", ln = "usr/bin/ln.exe", logname = "usr/bin/logname.exe", ls = "usr/bin/ls.exe", md5sum = "usr/bin/md5sum.exe", mkdir = "usr/bin/mkdir.exe", mkfifo = "usr/bin/mkfifo.exe", mknod = "usr/bin/mknod.exe", mktemp = "usr/bin/mktemp.exe", mv = "usr/bin/mv.exe", nice = "usr/bin/nice.exe", nl = "usr/bin/nl.exe", nohup = "usr/bin/nohup.exe", nproc = "usr/bin/nproc.exe", numfmt = "usr/bin/numfmt.exe", od = "usr/bin/od.exe", paste = "usr/bin/paste.exe", pathchk = "usr/bin/pathchk.exe", pinky = "usr/bin/pinky.exe", pr = "usr/bin/pr.exe", printenv = "usr/bin/printenv.exe", printf = "usr/bin/printf.exe", ptx = "usr/bin/ptx.exe", pwd = "usr/bin/pwd.exe", readlink = "usr/bin/readlink.exe", realpath = "usr/bin/realpath.exe", rm = "usr/bin/rm.exe", rmdir = "usr/bin/rmdir.exe", seq = "usr/bin/seq.exe", sha1sum = "usr/bin/sha1sum.exe", sha224sum = "usr/bin/sha224sum.exe", sha256sum = "usr/bin/sha256sum.exe", sha384sum = "usr/bin/sha384sum.exe", sha512sum = "usr/bin/sha512sum.exe", shred = "usr/bin/shred.exe", shuf = "usr/bin/shuf.exe", sleep = "usr/bin/sleep.exe", sort = "usr/bin/sort.exe", split = "usr/bin/split.exe", stat = "usr/bin/stat.exe", stdbuf = "usr/bin/stdbuf.exe", stty = "usr/bin/stty.exe", sum = "usr/bin/sum.exe", sync = "usr/bin/sync.exe", tac = "usr/bin/tac.exe", tail = "usr/bin/tail.exe", tee = "usr/bin/tee.exe", test = "usr/bin/test.exe", timeout = "usr/bin/timeout.exe", touch = "usr/bin/touch.exe", tr = "usr/bin/tr.exe", true = "usr/bin/true.exe", truncate = "usr/bin/truncate.exe", tsort = "usr/bin/tsort.exe", tty = "usr/bin/tty.exe", uname = "usr/bin/uname.exe", unexpand = "usr/bin/unexpand.exe", uniq = "usr/bin/uniq.exe", unlink = "usr/bin/unlink.exe", users = "usr/bin/users.exe", vdir = "usr/bin/vdir.exe", wc = "usr/bin/wc.exe", who = "usr/bin/who.exe", whoami = "usr/bin/whoami.exe", yes = "usr/bin/yes.exe" }
+names.arch = { amd64 = "64-bit" }
+
+# The arm64 archive's git is arm64; its MSYS2 programs (bash, the coreutils)
+# are x86-64, which is all MSYS2 is built for.
+[tools.git-for-windows.platform."windows/arm64"]
+opt-out.emulation = "Git for Windows ships MSYS2's programs, which are built for x86-64 alone"
+
+[tools.git-for-windows.authenticity.release]
+repository = "git-for-windows/git"
+id = 23216272
+owner-id = 4571183

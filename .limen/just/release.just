@@ -54,9 +54,10 @@ release *args:
     # goreleaser reads no semver from it (--ci below), so a suffix would be
     # published as a full release.
     rebuild_tag_re='^v[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'
+    version_tag_re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$'
+    is_version_tag() { grep -qE -e "$version_tag_re" -e "$rebuild_tag_re" <<< "$1"; }
     require_version_tag() {
-        if ! grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$' <<< "$1" &&
-            ! grep -qE "$rebuild_tag_re" <<< "$1"; then
+        if ! is_version_tag "$1"; then
             echo "'$1' is not a version tag (vX.Y.Z, vX.Y.Z-prerelease, or a fork's rebuild vX.Y.Z.N)." >&2
             exit 2
         fi
@@ -128,6 +129,38 @@ release *args:
         git push origin HEAD
         git push origin "refs/tags/$1"
     }
+    # Where the notes of the release of tag $1 start: the highest version,
+    # among the version tags it descends from, whose release is published;
+    # a final release counts final ones alone, so its notes span its own
+    # release candidates. The nearest tag (git describe, goreleaser's own
+    # choice) is the last rc under a final, and may be a tag whose release
+    # never came out. Prints nothing when none qualifies: the start is then
+    # GitHub's choice, or goreleaser's. A draft is not published.
+    # versionsort.suffix sorts v1.0.0-rc.1 below v1.0.0; git's default is
+    # above. A command substitution drops -e, hence every `|| return`.
+    notes_start() {
+        local tag="$1" repo published candidates candidate
+        repo=$(git remote get-url origin) || return 1
+        published=$(GH_REPO="$repo" gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' \
+            --jq '.[] | select(.draft | not) | .tag_name') || {
+            echo "gh could not list the published releases: where the notes of $tag start is unknown, no release." >&2
+            return 1
+        }
+        candidates=$(git -c versionsort.suffix=- tag --merged "refs/tags/$tag^{commit}" \
+            --sort=-version:refname --list 'v*') || return 1
+        while read -r candidate; do
+            [ "$candidate" != "$tag" ] || continue
+            is_version_tag "$candidate" || continue
+            case "$tag" in
+                *-*) ;;
+                *) case "$candidate" in *-*) continue ;; esac ;;
+            esac
+            if grep -qxF -e "$candidate" <<< "$published"; then
+                printf '%s\n' "$candidate"
+                return 0
+            fi
+        done <<< "$candidates"
+    }
     case "${1:-}" in
         --local)
             shift
@@ -185,6 +218,10 @@ release *args:
                 export GORELEASER_CURRENT_TAG="$tag"
                 opts+=(--skip=validate)
             fi
+            previous=$(notes_start "$tag") || exit 1
+            if [ -n "$previous" ]; then
+                export GORELEASER_PREVIOUS_TAG="$previous"
+            fi
             exec goreleaser release --config .release-go.yaml --clean ${opts[@]+"${opts[@]}"}
             ;;
         --dry-run)
@@ -223,24 +260,15 @@ release *args:
                 # pinned gh and the human's own auth, on the repository the
                 # tag went to (gh would otherwise pick between origin and
                 # upstream by its own rules). --verify-tag refuses a tag that
-                # has not reached origin. GitHub starts the notes at the last
-                # PUBLISHED release, so a repository whose earlier tags had no
-                # page gets every pull request since inception unless the
-                # previous tag is named. A retry finds the page and leaves it.
+                # has not reached origin. A retry finds the page and leaves it.
                 repo="$(git remote get-url origin)"
                 if gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
                     echo "tag $tag pushed — its release page already exists (a retry): nothing to build or publish."
                 else
                     opts=(--verify-tag --generate-notes)
-                    # The previous tag must exist on the remote: a tag deleted
-                    # there survives in a clone (pull prunes no tags), and gh
-                    # answers HTTP 400 to a start tag GitHub does not know.
-                    if previous="$(git describe --tags --match "v*" --abbrev=0 "$tag^" 2>/dev/null)"; then
-                        if git ls-remote --exit-code --tags origin "refs/tags/$previous" >/dev/null 2>&1; then
-                            opts+=(--notes-start-tag "$previous")
-                        else
-                            echo "previous tag $previous is not on origin (deleted there, kept here): the notes start at GitHub's last published release." >&2
-                        fi
+                    previous=$(notes_start "$tag") || exit 1
+                    if [ -n "$previous" ]; then
+                        opts+=(--notes-start-tag "$previous")
                     fi
                     case "$tag" in *-*) opts+=(--prerelease) ;; esac
                     gh release create "$tag" -R "$repo" "${opts[@]}"

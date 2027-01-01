@@ -10,7 +10,7 @@ set quiet
 # Shared private _banner recipe (see lib.just).
 import 'lib.just'
 
-default: limen just aqua yaml shell dockerfile commits
+default: limen just tools yaml shell dockerfile commits
 
 # Go linters live in their own submodule: `just do lint go` runs them all,
 # `just do lint go <recipe>` (e.g. `just do lint go mod`) runs one.
@@ -209,19 +209,12 @@ commits range="": (_banner "lint" "commits") (_go-tool "git-validation" "github.
         done
     fi
     # git-validation asks git for every commit's signature status, so git
-    # verifies each signature: without the signers file and a gpg it prints
-    # an error per commit that reads like a failure. GIT_CONFIG_* hands git
-    # both without writing .git/config.
-    n=0
+    # verifies each signature: without the signers file it prints an error
+    # per commit that reads like a failure. GIT_CONFIG_* hands git the file
+    # without writing .git/config.
     if [ -f .lint-signers ]; then
-        export GIT_CONFIG_KEY_0=gpg.ssh.allowedSignersFile GIT_CONFIG_VALUE_0=.lint-signers
-        n=1
+        export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=gpg.ssh.allowedSignersFile GIT_CONFIG_VALUE_0=.lint-signers
     fi
-    if [ -n "${GPG_BIN:-}" ]; then
-        export "GIT_CONFIG_KEY_$n=gpg.program" "GIT_CONFIG_VALUE_$n=$GPG_BIN"
-        n=$((n + 1))
-    fi
-    export GIT_CONFIG_COUNT=$n
     if [ -n "$range" ]; then
         "$LIMEN_BUILD/tools/git-validation" --run DCO,short-subject,dangling-whitespace --range "$range"
     else
@@ -259,49 +252,13 @@ commits range="": (_banner "lint" "commits") (_go-tool "git-validation" "github.
         echo "warning: no .lint-signers: commit signatures are not checked — list every author, <email> namespaces=\"git\" <public key>" >&2
     fi
 
-# Verify .hermetic/aqua-checksums.json is in sync with .hermetic/hermetic.yaml — the
-# working tree's pair, exactly as it stands: git state (staged, committed, neither) is
-# irrelevant to coherence. Recipes judge the working tree; git answers
-# enumeration and history questions only.
-aqua: (_banner "lint" "aqua")
-    #!/usr/bin/env bash
-    set -euo pipefail
-    # update-checksum has no read-only form, so regenerate, compare against a
-    # snapshot, and restore (needs network): the lint observes, never mutates —
-    # `just do fix aqua` is the mutating twin. mktemp gets an explicit template
-    # because macOS mktemp ignores $TMPDIR.
-    tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/lint-aqua.XXXXXX")
-    trap 'rm -rf "$tmpdir"' EXIT
-    had=""
-    if [ -f .hermetic/aqua-checksums.json ]; then
-        cp .hermetic/aqua-checksums.json "$tmpdir/snapshot"
-        had=1
-    fi
-    # Restore the working tree from the snapshot on EVERY exit — success, drift,
-    # a hermetic failure (set -e), or an interrupt. update-checksum mutates
-    # .hermetic/aqua-checksums.json in place, and a lint must never leave that behind; an
-    # inline restore only runs on the paths it is written on, so it belongs in the
-    # trap. Installed AFTER the snapshot so `had` is known — restoring before that
-    # would wrongly rm a file we had not yet copied.
-    # Trap-invoked functions aren't seen as invoked, so this is false-flagged as
-    # dead code (SC2329) — https://github.com/koalaman/shellcheck/wiki/SC2329.
-    # shellcheck disable=SC2329
-    restore() {
-        if [ -n "$had" ]; then
-            cp "$tmpdir/snapshot" .hermetic/aqua-checksums.json
-        else
-            rm -f .hermetic/aqua-checksums.json
-        fi
-        rm -rf "$tmpdir"
-    }
-    trap restore EXIT
-    # --log-level warn: the per-package INFO lines are noise when nothing is wrong.
-    {{ agent_home }} hermetic --log-level warn -c .hermetic/hermetic.yaml update-checksum --prune
-    if [ -n "$had" ] && cmp -s .hermetic/aqua-checksums.json "$tmpdir/snapshot"; then
-        exit 0
-    fi
-    echo ".hermetic/aqua-checksums.json is out of sync with .hermetic/hermetic.yaml — run 'just do fix aqua'." >&2
-    exit 1
+# What each tool's source serves today is what the lock records: hermetic
+# resolves every tool again, for every platform, holds each file to the
+# evidence the manifest names, and writes nothing (needs network). Whether the
+# lock still matches the manifest is not this lane's: a stale lock runs no
+# recipe at all, and `hermetic lock` is its repair.
+tools: (_banner "lint" "tools")
+    {{ hermetic_api }} verify
 
 # The files derived from a pin (.converge, book/tooling.md) are what the
 # project's `converge` recipe makes of the tree as it stands. Named, never in
