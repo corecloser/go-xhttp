@@ -304,6 +304,9 @@ func (b *body) shut() {
 // with cause, and returns nil; or returns the error the read fails with,
 // when there is no carrying on.
 func (b *body) carryOn(cause error) error {
+	// What the last request for the rest failed with, of this read's.
+	var last error
+
 	for b.asked < b.transport.retries {
 		// Nothing more is asked for a body that was closed, or whose
 		// caller's context is done: the read's error is then that.
@@ -343,6 +346,8 @@ func (b *body) carryOn(cause error) error {
 			slog.LogAttrs(b.ctx, slog.LevelDebug, "a request for the rest of an HTTP response's body failed",
 				b.said(slog.Any("error", err))...)
 
+			last = err
+
 			continue
 		}
 
@@ -350,9 +355,16 @@ func (b *body) carryOn(cause error) error {
 		if !rest {
 			slog.LogAttrs(b.ctx, slog.LevelDebug, "an HTTP response's body is not carried on",
 				b.said(slog.Int("status", resp.StatusCode))...)
+
+			release(resp)
+
+			return b.gaveUp(
+				cause,
+				"the last of which was answered "+strconv.Itoa(resp.StatusCode)+", which is not the rest",
+			)
 		}
 
-		if !rest || !b.replace(resp.Body) {
+		if !b.replace(resp.Body) {
 			release(resp)
 
 			return cause
@@ -363,7 +375,25 @@ func (b *body) carryOn(cause error) error {
 		return nil
 	}
 
-	return cause
+	if last != nil {
+		return b.gaveUp(cause, "the last of which failed: "+last.Error())
+	}
+
+	return b.gaveUp(cause, "and no more are made")
+}
+
+// gaveUp is the error of a read whose rest was asked for and did not come:
+// cause, with how many requests were made for the rest and what became of
+// the last. It wraps cause alone: the error of a request for the rest is
+// another exchange's, and is text here. A body that was closed, or whose
+// context is done, has cause and no more: its last request may have failed
+// of that.
+func (b *body) gaveUp(cause error, how string) error {
+	if b.ctx.Err() != nil {
+		return cause
+	}
+
+	return fmt.Errorf("%w; requests for the rest: %d, %s", cause, b.asked, how)
 }
 
 // said is what every record of the body says, the method, the host and the
