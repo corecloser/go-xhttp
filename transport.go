@@ -53,6 +53,8 @@ type transport struct {
 	// or whose servers are Unnamed: it makes its TLS connections itself
 	// (presenting).
 	presents bool
+	// proxied is set for a transport that takes proxies.
+	proxied bool
 }
 
 // NewTransport returns a transport under config, with a connection pool of
@@ -94,7 +96,7 @@ func NewTransport(config Config) http.RoundTripper {
 	base := &http.Transport{
 		Proxy:                 proxyOf(config),
 		ProxyConnectHeader:    toProxy,
-		DialContext:           dial,
+		DialContext:           bounding(dial),
 		ForceAttemptHTTP2:     true,
 		TLSClientConfig:       tlsConfig(config),
 		TLSHandshakeTimeout:   tlsHandshakeTimeout,
@@ -118,6 +120,7 @@ func NewTransport(config Config) http.RoundTripper {
 		cleartext: config.Cleartext,
 		offline:   config.Offline,
 		presents:  presents,
+		proxied:   !direct(config),
 	}
 }
 
@@ -176,6 +179,9 @@ func proxyOf(config Config) func(*http.Request) (*url.URL, error) {
 
 	return func(req *http.Request) (*url.URL, error) {
 		proxy, err := pick(req)
+
+		picked(req.Context(), proxy)
+
 		if err != nil || proxy == nil {
 			return proxy, err
 		}
@@ -281,6 +287,8 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx, cancel := context.WithCancelCause(req.Context())
 
 	awaited, shaken := await(cancel, t.stall), &handshakes{}
+	shaken.way.through = t.proxied
+	ctx = context.WithValue(ctx, passageKey{}, &shaken.way)
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
 		GetConn: func(address string) {
 			shaken.asked(address)
@@ -430,6 +438,7 @@ type handshakes struct {
 	// it fails with from there is no handshake's error, whatever handshake
 	// failed meanwhile for a connection it did not wait for.
 	carried bool
+	way     passage
 }
 
 // asked is httptrace's GetConn: net/http asks for a connection each time it
@@ -442,7 +451,9 @@ func (h *handshakes) asked(string) {
 }
 
 // got is httptrace's GotConn.
-func (h *handshakes) got(httptrace.GotConnInfo) {
+func (h *handshakes) got(info httptrace.GotConnInfo) {
+	h.way.got(info)
+
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -481,8 +492,12 @@ func (h *handshakes) refused(err error) error {
 	// no connection: one net/http makes for a request may fail while the
 	// request travels on another, and an EOF is the same error of both. No
 	// error has the nil of a handshake that worked in its chain.
-	if h.carried || !errors.Is(err, h.last) || untrusted(h.last) || named(h.last) {
+	if h.carried || untrusted(h.last) || named(h.last) {
 		return err
+	}
+
+	if !errors.Is(err, h.last) {
+		return h.way.stalled(err)
 	}
 
 	switch {

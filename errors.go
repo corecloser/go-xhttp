@@ -30,7 +30,8 @@ var (
 	// ErrHandshakeInterrupted is the error of a TLS handshake that did not
 	// end, when it is the connection that ended it, or time, and neither
 	// side's TLS: the connection was closed or reset in the middle of it,
-	// or it did not end in the ten seconds one is given. It says where a
+	// or it did not end in the ten seconds one is given, or in what a proxy
+	// left of the twenty it has. It says where a
 	// failure came, and not why. A network that failed is in it, which
 	// another attempt may pass. So is a server that hangs up, with no alert,
 	// on a hello that offers nothing it has: no attempt changes that, and a
@@ -41,7 +42,9 @@ var (
 	// ErrStalled is the error of a server that stayed silent for longer than
 	// [Config.StallTimeout]: it stopped taking the request, its response did
 	// not begin once the request was sent, or the response's body stopped
-	// arriving.
+	// arriving. It is also that of a proxy that opened no connection to the
+	// server in the 20 seconds it has for it, whatever StallTimeout is:
+	// nothing of the request was sent.
 	ErrStalled = errors.New("the server went silent")
 	// ErrRedirect is the error of a redirect that is not followed: one that
 	// leads from https to another scheme, which no transport carries, and

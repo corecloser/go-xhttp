@@ -85,6 +85,9 @@ type Config struct {
 	// whose URL names a loopback address, 127.0.0.1 or [::1] for instance,
 	// is sent its credentials however it is reached, as they cross no
 	// network. The name localhost is not such an address.
+	//
+	// A proxy that has opened no connection to the server 20 seconds after
+	// it was connected to fails the request with [ErrStalled].
 	Proxy func(*http.Request) (*url.URL, error)
 	// StallTimeout is how long the server may stay silent: before it takes
 	// more of the request's body, before its response begins once the
@@ -93,7 +96,8 @@ type Config struct {
 	// The caller's own time is not counted: what its request body takes to
 	// give its content, and what it takes between two reads of the response.
 	// Zero is one minute; a negative value waits for ever, with the
-	// request's context as the one limit.
+	// request's context as the one limit. The wait for a proxy to open the
+	// connection to the server is not this one's: see Proxy.
 	StallTimeout time.Duration
 	// UserAgent is the User-Agent of a request that has no such header,
 	// and of the CONNECT that opens a tunnel through a proxy; Go's own
