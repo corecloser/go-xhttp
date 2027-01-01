@@ -221,16 +221,33 @@ func NewKeyPin(server string, keys ...crypto.PublicKey) (Pin, error) {
 func keyed(key crypto.PublicKey) (sum [sha256.Size]byte, err error) {
 	// x509 writes more keys than it gives a certificate: an *ecdh.PublicKey
 	// too, and one on a curve of NIST as the key that signs on it.
-	switch key.(type) {
-	case *ecdsa.PublicKey, *mldsa.PublicKey, *rsa.PublicKey, ed25519.PublicKey:
+	//
+	// crypto/x509 reads through what it is handed: a pointer to no key and a
+	// curve with no point on it are refused here, and not left to that read.
+	// It is a fault of the machine's, and not every Windows host lets a
+	// program recover from one.
+	switch key := key.(type) {
+	case *ecdsa.PublicKey:
+		//nolint:staticcheck // SA1019: only the deprecated fields say that a key has no point
+		if key == nil || key.X == nil || key.Y == nil {
+			return sum, errHalfKey
+		}
+	case *mldsa.PublicKey:
+		if key == nil {
+			return sum, errHalfKey
+		}
+	case *rsa.PublicKey:
+		if key == nil {
+			return sum, errHalfKey
+		}
+	case ed25519.PublicKey:
 	default:
 		return sum, fmt.Errorf("%w: %T", errNotOfACert, key)
 	}
 
-	// crypto/x509 reads through what it is handed, and panics on a key that
-	// is not whole: a pointer to none, a curve with no point on it. A key is
-	// anything a caller has, and no shape of one is to bring the program
-	// down.
+	// What is left panics in words of its own: an ML-DSA key that no
+	// function of crypto/mldsa made. A key is anything a caller has, and no
+	// shape of one is to bring the program down.
 	defer func() {
 		if recover() != nil {
 			err = errHalfKey

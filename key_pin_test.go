@@ -238,6 +238,8 @@ func TestNewKeyPin(t *testing.T) {
 		"a pointer to no key":              {"device.test", []crypto.PublicKey{(*ecdsa.PublicKey)(nil)}},
 		"a pointer to no key of RSA":       {"device.test", []crypto.PublicKey{(*rsa.PublicKey)(nil)}},
 		"a pointer to no key to agree":     {"device.test", []crypto.PublicKey{(*ecdh.PublicKey)(nil)}},
+		"a pointer to no key of ML-DSA":    {"device.test", []crypto.PublicKey{(*mldsa.PublicKey)(nil)}},
+		"a key of ML-DSA that none made":   {"device.test", []crypto.PublicKey{&mldsa.PublicKey{}}},
 		"a key that is not a pointer":      {"device.test", []crypto.PublicKey{*good.(*ecdsa.PublicKey)}},
 		"a private key":                    {"device.test", []crypto.PublicKey{one(t)}},
 		"a key of no curve":                {"device.test", []crypto.PublicKey{&ecdsa.PublicKey{}}},
