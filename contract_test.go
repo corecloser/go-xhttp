@@ -1020,6 +1020,334 @@ func TestARequestTheServerStopsTaking(t *testing.T) {
 	})
 }
 
+// TestARequestWhoseBodyWaitsEndsWithItsContext: a request whose body gives
+// nothing until it is closed, a pipe nobody writes to, ends when its context
+// does, with the context's error, and its body is closed once.
+func TestARequestWhoseBodyWaitsEndsWithItsContext(t *testing.T) {
+	t.Parallel()
+
+	versions(t, func(t *testing.T, _ int, serve func(http.Handler) (string, xhttp.Config)) {
+		t.Helper()
+
+		address, config := serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+		}))
+
+		ctx, cancel := context.WithTimeout(t.Context(), patient/4)
+		defer cancel()
+
+		closes, err := putting(ctx, t, xhttp.NewTransport(config), address)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("%v, want the error of a context past its deadline", err)
+		}
+
+		if closes != 1 {
+			t.Errorf("the body was closed %d times, want once", closes)
+		}
+	})
+}
+
+// TestARequestWhoseBodyWaitsEndsWithItsContextOnAConnectionHungUpOn: the same
+// body, on a connection of the pool its server hangs up on once it has the
+// request's headers. Nothing ends that request before its context does.
+func TestARequestWhoseBodyWaitsEndsWithItsContextOnAConnectionHungUpOn(t *testing.T) {
+	t.Parallel()
+
+	// A connection answers one request, reads the headers of the next and
+	// hangs up.
+	address := "http://" + answeringEachConnection(t, func(conn net.Conn) {
+		reader := bufio.NewReader(conn)
+
+		if _, err := http.ReadRequest(reader); err != nil {
+			return
+		}
+
+		_, _ = io.WriteString(conn, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+		_, _ = http.ReadRequest(reader)
+	})
+
+	transport := xhttp.NewTransport(xhttp.Config{Cleartext: true})
+
+	// One request, so that the next travels on a connection of the pool.
+	warm, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resp, err := transport.RoundTrip(warm)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), patient/2)
+	defer cancel()
+
+	closes, err := putting(ctx, t, transport, address)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("%v, want the error of a context past its deadline", err)
+	}
+
+	if closes != 1 {
+		t.Errorf("the body was closed %d times, want once", closes)
+	}
+}
+
+// ending is a request body that gives some content, then nothing until it is
+// closed, and then says that it has ended.
+type ending struct {
+	given  atomic.Bool
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (b *ending) Read(into []byte) (int, error) {
+	if b.given.CompareAndSwap(false, true) {
+		return copy(into, strings.Repeat("content ", 300)), nil
+	}
+
+	<-b.closed
+
+	return 0, io.EOF
+}
+
+func (b *ending) Close() error {
+	b.once.Do(func() { close(b.closed) })
+
+	return nil
+}
+
+// TestARequestItsContextCutIsNotSentAsWhole: a body may say io.EOF once it is
+// closed. When it is the request's context that closed it, the request is
+// not sent as a whole one: the server's read of its body fails.
+func TestARequestItsContextCutIsNotSentAsWhole(t *testing.T) {
+	t.Parallel()
+
+	versions(t, func(t *testing.T, _ int, serve func(http.Handler) (string, xhttp.Config)) {
+		t.Helper()
+
+		var (
+			begun = make(chan struct{})
+			read  = make(chan error, 1)
+		)
+
+		address, config := serve(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			if _, err := r.Body.Read(make([]byte, 1)); err != nil {
+				read <- err
+
+				return
+			}
+
+			close(begun)
+
+			_, err := io.Copy(io.Discard, r.Body)
+			read <- err
+		}))
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		body := &ending{closed: make(chan struct{})}
+
+		// What lets go of a request that did not end.
+		t.Cleanup(func() { _ = body.Close() })
+
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, address, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		ended := make(chan error, 1)
+
+		go func() {
+			resp, err := xhttp.NewTransport(config).RoundTrip(req)
+			if err == nil {
+				_ = resp.Body.Close()
+			}
+
+			ended <- err
+		}()
+
+		// Cut once the server has the start of it.
+		select {
+		case <-begun:
+		case err := <-read:
+			t.Fatalf("the server's first read of the body: %v", err)
+		case <-time.After(5 * patient):
+			t.Fatal("the server was sent nothing of the body")
+		}
+
+		cancel()
+
+		select {
+		case err := <-ended:
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("the request: %v, want the error of a context that was cancelled", err)
+			}
+		case <-time.After(patient):
+			t.Fatalf("the request has not ended %v after its context did", patient)
+		}
+
+		select {
+		case err := <-read:
+			if err == nil {
+				t.Error("the server read the body to an end: it was sent as a whole request")
+			}
+		case <-time.After(patient):
+			t.Fatalf("the server's read of the body has not ended %v after the request did", patient)
+		}
+	})
+}
+
+// TestAResponseThatStallsWhileTheRequestsBodyWaits: a server may answer
+// before it has the request whole. The read of a response that goes silent
+// then fails with ErrStalled once StallTimeout has passed, while the
+// request's body still has nothing to give, and that body is closed.
+func TestAResponseThatStallsWhileTheRequestsBodyWaits(t *testing.T) {
+	t.Parallel()
+
+	versions(t, func(t *testing.T, _ int, serve func(http.Handler) (string, xhttp.Config)) {
+		t.Helper()
+
+		release := make(chan struct{})
+
+		address, config := serve(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Over HTTP/1 net/http's server reads a request whole before
+			// it answers, unless it is told so; over HTTP/2 it never does.
+			_ = http.NewResponseController(w).EnableFullDuplex()
+
+			_, _ = io.WriteString(w, "a start")
+
+			if flusher, flushes := w.(http.Flusher); flushes {
+				flusher.Flush()
+			}
+
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+		}))
+
+		t.Cleanup(func() { close(release) })
+
+		config.StallTimeout = patient / 4
+
+		body := &waiting{closed: make(chan struct{})}
+
+		// What lets go of a request that did not end.
+		t.Cleanup(func() {
+			if body.closes.Load() == 0 {
+				_ = body.Close()
+			}
+		})
+
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPut, address, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		resp, err := xhttp.NewTransport(config).RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		defer func() { _ = resp.Body.Close() }()
+
+		ended := make(chan error, 1)
+
+		go func() {
+			_, err := io.Copy(io.Discard, resp.Body)
+			ended <- err
+		}()
+
+		select {
+		case err := <-ended:
+			if !errors.Is(err, xhttp.ErrStalled) {
+				t.Errorf("the read of the response: %v, want ErrStalled", err)
+			}
+		case <-time.After(patient):
+			t.Fatalf("the read of the response has not ended %v after it began, with a limit of %v", patient, patient/4)
+		}
+
+		// The close is the context's, as it ends: after the read's error.
+		select {
+		case <-body.closed:
+		case <-time.After(patient):
+			t.Fatalf("the request's body is not closed %v after the read of the response failed", patient)
+		}
+
+		if closes := body.closes.Load(); closes != 1 {
+			t.Errorf("the request's body was closed %d times, want once", closes)
+		}
+	})
+}
+
+// waiting is a request body that gives nothing until it is closed, and counts
+// the times it was.
+type waiting struct {
+	closed chan struct{}
+	closes atomic.Int32
+}
+
+func (b *waiting) Read([]byte) (int, error) {
+	<-b.closed
+
+	return 0, io.ErrClosedPipe
+}
+
+func (b *waiting) Close() error {
+	if b.closes.Add(1) == 1 {
+		close(b.closed)
+	}
+
+	return nil
+}
+
+// putting sends a PUT whose body gives nothing until it is closed, and returns
+// the times that body was closed and what the request failed with. It fails
+// the test when the request has not ended a while after ctx has.
+func putting(ctx context.Context, t *testing.T, transport http.RoundTripper, address string) (int32, error) {
+	t.Helper()
+
+	body := &waiting{closed: make(chan struct{})}
+
+	// What lets go of a request that did not end.
+	t.Cleanup(func() {
+		if body.closes.Load() == 0 {
+			_ = body.Close()
+		}
+	})
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut, address, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ended := make(chan error, 1)
+
+	go func() {
+		resp, err := transport.RoundTrip(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+
+		ended <- err
+	}()
+
+	<-ctx.Done()
+
+	select {
+	case err := <-ended:
+		return body.closes.Load(), err
+	case <-time.After(patient):
+		t.Fatalf("the request has not ended %v after its context did", patient)
+
+		return 0, nil
+	}
+}
+
 // TestTheBodyNetHTTPTakesAgainIsReadThroughTheWaitToo: when a connection of
 // its pool turns out closed, net/http sends the request a second time
 // itself, with a body it takes from GetBody. That body's reads are still the

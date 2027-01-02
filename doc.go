@@ -47,7 +47,9 @@
 //     ended. The exchange as a
 //     whole has no limit but the request's context: a response body whose
 //     end was not read before that ended is not read to it, and the read
-//     fails with the context's cause;
+//     fails with the context's cause. The request's body is closed as that
+//     context ends, which ends a request whose body was still to give its
+//     content;
 //   - trusts the system's roots and takes its proxy from the environment,
 //     unless [Config.Roots] or [Config.Proxy] say otherwise. A proxy that is
 //     given credentials is reached over https, or the request fails with
