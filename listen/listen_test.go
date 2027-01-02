@@ -37,9 +37,9 @@ package listen_test
 //     the listener's own certificate's included;
 //   - a client that presents a certificate and does not hold its key is
 //     not served, whatever was said of the certificate;
-//   - the level is a transport's: HybridP384 takes the key exchange of
-//     P-384 with ML-KEM-1024 and no other, AnyHybrid the other hybrids as
-//     well, Classical P-384 and P-521 alone as well, and Legacy what Go
+//   - the level is a transport's: StrongestPostQuantum takes the key exchange of
+//     P-384 with ML-KEM-1024 and no other, AnyPostQuantum the other hybrids as
+//     well, StrongClassical P-384 and P-521 alone as well, and AnyClassical what Go
 //     does, an exchange of 256 bits alone and TLS 1.2 included;
 //   - no session is resumed, and no ticket given for one: every connection
 //     presents its certificates;
@@ -659,14 +659,14 @@ func TestWhatAConfigCannotSay(t *testing.T) {
 		"no Identity, with Keys":        {inner, listen.Config{Keys: keys}},
 		"neither an Authority nor Keys": {inner, listen.Config{Identity: identity}},
 		"an Authority and Keys":         {inner, listen.Config{Identity: identity, Authority: known, Keys: keys}},
-		"a level there is none of":      {inner, listen.Config{Identity: identity, Authority: known, TLS: xhttp.Obsolete + 1}},
-		"Obsolete, with an Authority":   {inner, listen.Config{Identity: identity, Authority: known, TLS: xhttp.Obsolete}},
-		"Obsolete, with Keys":           {inner, listen.Config{Identity: identity, Keys: keys, TLS: xhttp.Obsolete}},
-		"a level below the first":       {inner, listen.Config{Identity: identity, Keys: keys, TLS: -1}},
+		"a level there is none of":      {inner, listen.Config{Identity: identity, Authority: known, MinTLS: xhttp.Obsolete + 1}},
+		"Obsolete, with an Authority":   {inner, listen.Config{Identity: identity, Authority: known, MinTLS: xhttp.Obsolete}},
+		"Obsolete, with Keys":           {inner, listen.Config{Identity: identity, Keys: keys, MinTLS: xhttp.Obsolete}},
+		"a level below the first":       {inner, listen.Config{Identity: identity, Keys: keys, MinTLS: -1}},
 		"a key level there is none of": {
-			inner, listen.Config{Identity: identity, Authority: known, Certificates: xhttp.AnyKeys + 1},
+			inner, listen.Config{Identity: identity, Authority: known, MinKeys: xhttp.AnyKeys + 1},
 		},
-		"a key level below the first": {inner, listen.Config{Identity: identity, Keys: keys, Certificates: -1}},
+		"a key level below the first": {inner, listen.Config{Identity: identity, Keys: keys, MinKeys: -1}},
 	} {
 		if !panics(refused.inner, refused.config) {
 			t.Errorf("%s: New did not panic", name)
@@ -674,12 +674,12 @@ func TestWhatAConfigCannotSay(t *testing.T) {
 	}
 
 	for name, taken := range map[string]listen.Config{
-		"an Authority":             {Identity: identity, Authority: known},
-		"Keys":                     {Identity: identity, Keys: keys},
-		"an Authority at Legacy":   {Identity: identity, Authority: known, TLS: xhttp.Legacy},
-		"Keys at Classical":        {Identity: identity, Keys: keys, TLS: xhttp.Classical},
-		"an Authority at LongKeys": {Identity: identity, Authority: known, Certificates: xhttp.LongKeys},
-		"Keys at AnyKeys":          {Identity: identity, Keys: keys, Certificates: xhttp.AnyKeys},
+		"an Authority":                 {Identity: identity, Authority: known},
+		"Keys":                         {Identity: identity, Keys: keys},
+		"an Authority at AnyClassical": {Identity: identity, Authority: known, MinTLS: xhttp.AnyClassical},
+		"Keys at StrongClassical":      {Identity: identity, Keys: keys, MinTLS: xhttp.StrongClassical},
+		"an Authority at StrongKeys":   {Identity: identity, Authority: known, MinKeys: xhttp.StrongKeys},
+		"Keys at AnyKeys":              {Identity: identity, Keys: keys, MinKeys: xhttp.AnyKeys},
 	} {
 		if panics(inner, taken) {
 			t.Errorf("%s: New panicked", name)
@@ -1455,7 +1455,7 @@ func TestAClientKnownByItsKey(t *testing.T) {
 	started := serve(t, listen.Config{
 		Identity: always(alone(t, yesterday())),
 		// For the client whose key is of another kind.
-		Certificates: xhttp.AnyKeys,
+		MinKeys: xhttp.AnyKeys,
 		Keys: func(key crypto.PublicKey) error {
 			asked.Add(1)
 
@@ -1609,7 +1609,7 @@ func TestACertificateWithoutItsKeyIsNotServed(t *testing.T) {
 }
 
 // TestTheLevelIsATransports: each level takes the key exchanges it does for
-// a transport, and those of the levels before it; TLS 1.2 is Legacy's alone.
+// a transport, and those of the levels before it; TLS 1.2 is AnyClassical's alone.
 func TestTheLevelIsATransports(t *testing.T) {
 	t.Parallel()
 
@@ -1626,26 +1626,26 @@ func TestTheLevelIsATransports(t *testing.T) {
 		configure func(*tls.Config)
 		from      xhttp.TLSLevel
 	}{
-		"P-384 with ML-KEM-1024": {only(tls.SecP384r1MLKEM1024), xhttp.HybridP384},
-		"X25519 with ML-KEM-768": {only(tls.X25519MLKEM768), xhttp.AnyHybrid},
-		"P-256 with ML-KEM-768":  {only(tls.SecP256r1MLKEM768), xhttp.AnyHybrid},
-		"P-384 alone":            {only(tls.CurveP384), xhttp.Classical},
-		"P-521 alone":            {only(tls.CurveP521), xhttp.Classical},
-		"X25519 alone":           {only(tls.X25519), xhttp.Legacy},
-		"P-256 alone":            {only(tls.CurveP256), xhttp.Legacy},
+		"P-384 with ML-KEM-1024": {only(tls.SecP384r1MLKEM1024), xhttp.StrongestPostQuantum},
+		"X25519 with ML-KEM-768": {only(tls.X25519MLKEM768), xhttp.AnyPostQuantum},
+		"P-256 with ML-KEM-768":  {only(tls.SecP256r1MLKEM768), xhttp.AnyPostQuantum},
+		"P-384 alone":            {only(tls.CurveP384), xhttp.StrongClassical},
+		"P-521 alone":            {only(tls.CurveP521), xhttp.StrongClassical},
+		"X25519 alone":           {only(tls.X25519), xhttp.AnyClassical},
+		"P-256 alone":            {only(tls.CurveP256), xhttp.AnyClassical},
 		// Go has it, and takes it from nobody unless told to by name.
-		"ML-KEM-1024 alone": {only(tls.MLKEM1024), xhttp.Legacy + 1},
-		"TLS 1.2":           {func(config *tls.Config) { config.MaxVersion = tls.VersionTLS12 }, xhttp.Legacy},
+		"ML-KEM-1024 alone": {only(tls.MLKEM1024), xhttp.AnyClassical + 1},
+		"TLS 1.2":           {func(config *tls.Config) { config.MaxVersion = tls.VersionTLS12 }, xhttp.AnyClassical},
 	}
 
 	for name, level := range map[string]xhttp.TLSLevel{
-		"HybridP384": xhttp.HybridP384,
-		"AnyHybrid":  xhttp.AnyHybrid,
-		"Classical":  xhttp.Classical,
-		"Legacy":     xhttp.Legacy,
+		"StrongestPostQuantum": xhttp.StrongestPostQuantum,
+		"AnyPostQuantum":       xhttp.AnyPostQuantum,
+		"StrongClassical":      xhttp.StrongClassical,
+		"AnyClassical":         xhttp.AnyClassical,
 	} {
 		started := serve(t, listen.Config{
-			TLS:      level,
+			MinTLS:   level,
 			Identity: always(alone(t, tomorrow())),
 			Keys:     holding(known.Leaf.PublicKey),
 		}, nil, nil)
@@ -1683,15 +1683,15 @@ func TestAClientIsHeldToTheKeyLevel(t *testing.T) {
 		return key
 	}
 
-	levels := []xhttp.KeyLevel{xhttp.StrongestKeys, xhttp.LongKeys, xhttp.AnyKeys}
+	levels := []xhttp.KeyLevel{xhttp.StrongestKeys, xhttp.StrongKeys, xhttp.AnyKeys}
 
 	for name, chain := range map[string]struct {
 		root, client elliptic.Curve
 		from         xhttp.KeyLevel
 	}{
 		"P-521":                        {elliptic.P521(), elliptic.P521(), xhttp.StrongestKeys},
-		"a client on P-384":            {elliptic.P521(), elliptic.P384(), xhttp.LongKeys},
-		"an authority on P-384":        {elliptic.P384(), elliptic.P521(), xhttp.LongKeys},
+		"a client on P-384":            {elliptic.P521(), elliptic.P384(), xhttp.StrongKeys},
+		"an authority on P-384":        {elliptic.P384(), elliptic.P521(), xhttp.StrongKeys},
 		"a client on P-256":            {elliptic.P521(), elliptic.P256(), xhttp.AnyKeys},
 		"an authority on P-256":        {elliptic.P256(), elliptic.P521(), xhttp.AnyKeys},
 		"P-256 under P-384, both ways": {elliptic.P384(), elliptic.P256(), xhttp.AnyKeys},
@@ -1719,9 +1719,9 @@ func TestAClientIsHeldToTheKeyLevel(t *testing.T) {
 
 		for _, level := range levels {
 			started := serve(t, listen.Config{
-				Identity:     always(server(t, authority, tomorrow())),
-				Authority:    under(roots, onlyWeb),
-				Certificates: level,
+				Identity:  always(server(t, authority, tomorrow())),
+				Authority: under(roots, onlyWeb),
+				MinKeys:   level,
 			}, nil, nil)
 
 			got, err := ask(t, plain(t, known, nil), started.url)
@@ -1749,7 +1749,7 @@ func TestAClientIsHeldToTheKeyLevel(t *testing.T) {
 		from  xhttp.KeyLevel
 	}{
 		"a key on P-521": {elliptic.P521(), xhttp.StrongestKeys},
-		"a key on P-384": {elliptic.P384(), xhttp.LongKeys},
+		"a key on P-384": {elliptic.P384(), xhttp.StrongKeys},
 		"a key on P-256": {elliptic.P256(), xhttp.AnyKeys},
 	} {
 		known := around(t, on(client.curve), bare(tomorrow()), nil)
@@ -1758,8 +1758,8 @@ func TestAClientIsHeldToTheKeyLevel(t *testing.T) {
 			var asked atomic.Int32
 
 			started := serve(t, listen.Config{
-				Identity:     always(alone(t, tomorrow())),
-				Certificates: level,
+				Identity: always(alone(t, tomorrow())),
+				MinKeys:  level,
 				Keys: func(crypto.PublicKey) error {
 					asked.Add(1)
 

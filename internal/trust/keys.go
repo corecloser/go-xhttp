@@ -15,12 +15,12 @@ import (
 // The key levels, in the order of xhttp.KeyLevel.
 const (
 	strongestKeys = iota
-	longKeys
+	strongKeys
 	anyKeys
 )
 
-// The least RSA modulus the level of long keys takes.
-const longRSA = 3072
+// The least RSA modulus the level of strong keys takes.
+const strongRSA = 3072
 
 var errNoChain = errors.New("no chain of certificates vouches for it")
 
@@ -94,15 +94,15 @@ func taken(level int, chain []*x509.Certificate, weak error) error {
 // takes reports whether a level that is not the one of any key takes key, a
 // certificate's as crypto/x509 reads one.
 func takes(level int, key crypto.PublicKey) bool {
-	long := level == longKeys
+	strong := level == strongKeys
 
 	switch key := key.(type) {
 	case *mldsa.PublicKey:
-		return long || key.Parameters() == mldsa.MLDSA87()
+		return strong || key.Parameters() == mldsa.MLDSA87()
 	case *ecdsa.PublicKey:
-		return key.Curve == elliptic.P521() || long && key.Curve == elliptic.P384()
+		return key.Curve == elliptic.P521() || strong && key.Curve == elliptic.P384()
 	case *rsa.PublicKey:
-		return long && key.N.BitLen() >= longRSA
+		return strong && key.N.BitLen() >= strongRSA
 	default:
 		return false
 	}

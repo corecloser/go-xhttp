@@ -4,7 +4,7 @@ package xhttp_test
 //   - the zero Config takes a server known by keys of ML-DSA-87 and of the
 //     curve P-521 and by no other, the root's included, each certificate
 //     under the root signed with ML-DSA-87 or with ECDSA and SHA-512;
-//     LongKeys takes the curve P-384, RSA from 3072 bits and the smaller
+//     StrongKeys takes the curve P-384, RSA from 3072 bits and the smaller
 //     ML-DSA as well, however signed; AnyKeys takes what crypto/x509
 //     verifies;
 //   - a server is as good as the best chain there is to it: one chain the
@@ -255,7 +255,7 @@ func weak(err error) bool {
 
 // everyKeyLevel is the levels there are, the strictest first.
 func everyKeyLevel() []xhttp.KeyLevel {
-	return []xhttp.KeyLevel{xhttp.StrongestKeys, xhttp.LongKeys, xhttp.AnyKeys}
+	return []xhttp.KeyLevel{xhttp.StrongestKeys, xhttp.StrongKeys, xhttp.AnyKeys}
 }
 
 // TestAServerIsHeldToTheKeyLevel: under roots, a server is reached by the
@@ -282,17 +282,17 @@ func TestAServerIsHeldToTheKeyLevel(t *testing.T) {
 		"a server of P-521 under ML-DSA-87":      {[]link{lattice, p521}, xhttp.StrongestKeys, ""},
 		"a server that is its own root":          {[]link{p521}, xhttp.StrongestKeys, ""},
 		"a root signed with SHA-256, by itself":  {[]link{{"P-521", x509.ECDSAWithSHA256}, p521}, xhttp.StrongestKeys, ""},
-		"P-384, root and server":                 {[]link{p384, p384}, xhttp.LongKeys, `"CN=certificate 1 of a chain" has a key on the curve P-384`},
-		"a server of P-384 under P-521":          {[]link{p521, p384}, xhttp.LongKeys, `"CN=certificate 1 of a chain" has a key on the curve P-384`},
-		"a server of P-521 under P-384":          {[]link{p384, p521}, xhttp.LongKeys, `"CN=certificate 0 of a chain" has a key on the curve P-384`},
-		"P-384 between two of P-521":             {[]link{p521, p384, p521}, xhttp.LongKeys, `"CN=certificate 1 of a chain" has a key on the curve P-384`},
-		"RSA of 3072 bits":                       {[]link{{key: "RSA-3072"}, {key: "RSA-3072"}}, xhttp.LongKeys, "has an RSA key of 3072 bits"},
+		"P-384, root and server":                 {[]link{p384, p384}, xhttp.StrongKeys, `"CN=certificate 1 of a chain" has a key on the curve P-384`},
+		"a server of P-384 under P-521":          {[]link{p521, p384}, xhttp.StrongKeys, `"CN=certificate 1 of a chain" has a key on the curve P-384`},
+		"a server of P-521 under P-384":          {[]link{p384, p521}, xhttp.StrongKeys, `"CN=certificate 0 of a chain" has a key on the curve P-384`},
+		"P-384 between two of P-521":             {[]link{p521, p384, p521}, xhttp.StrongKeys, `"CN=certificate 1 of a chain" has a key on the curve P-384`},
+		"RSA of 3072 bits":                       {[]link{{key: "RSA-3072"}, {key: "RSA-3072"}}, xhttp.StrongKeys, "has an RSA key of 3072 bits"},
 		"RSA of 3071 bits":                       {[]link{{key: "P-521"}, {key: "RSA-3071"}}, xhttp.AnyKeys, "has an RSA key of 3071 bits"},
-		"ML-DSA-65":                              {[]link{{key: "ML-DSA-65"}, {key: "ML-DSA-65"}}, xhttp.LongKeys, "has a key of ML-DSA-65"},
-		"ML-DSA-44":                              {[]link{{key: "ML-DSA-44"}, {key: "ML-DSA-44"}}, xhttp.LongKeys, "has a key of ML-DSA-44"},
-		"a server of P-521 signed with SHA-384":  {[]link{p521, {"P-521", x509.ECDSAWithSHA384}}, xhttp.LongKeys, `"CN=certificate 1 of a chain" is signed with ECDSA-SHA384`},
-		"a server of P-521 signed with SHA-256":  {[]link{p521, {"P-521", x509.ECDSAWithSHA256}}, xhttp.LongKeys, `"CN=certificate 1 of a chain" is signed with ECDSA-SHA256`},
-		"one between, signed with SHA-384":       {[]link{p521, {"P-521", x509.ECDSAWithSHA384}, p521}, xhttp.LongKeys, `"CN=certificate 1 of a chain" is signed with ECDSA-SHA384`},
+		"ML-DSA-65":                              {[]link{{key: "ML-DSA-65"}, {key: "ML-DSA-65"}}, xhttp.StrongKeys, "has a key of ML-DSA-65"},
+		"ML-DSA-44":                              {[]link{{key: "ML-DSA-44"}, {key: "ML-DSA-44"}}, xhttp.StrongKeys, "has a key of ML-DSA-44"},
+		"a server of P-521 signed with SHA-384":  {[]link{p521, {"P-521", x509.ECDSAWithSHA384}}, xhttp.StrongKeys, `"CN=certificate 1 of a chain" is signed with ECDSA-SHA384`},
+		"a server of P-521 signed with SHA-256":  {[]link{p521, {"P-521", x509.ECDSAWithSHA256}}, xhttp.StrongKeys, `"CN=certificate 1 of a chain" is signed with ECDSA-SHA256`},
+		"one between, signed with SHA-384":       {[]link{p521, {"P-521", x509.ECDSAWithSHA384}, p521}, xhttp.StrongKeys, `"CN=certificate 1 of a chain" is signed with ECDSA-SHA384`},
 		"a server of P-256 under P-521":          {[]link{p521, {key: "P-256"}}, xhttp.AnyKeys, `"CN=certificate 1 of a chain" has a key on the curve P-256`},
 		"a server of P-521 under P-256":          {[]link{{key: "P-256"}, p521}, xhttp.AnyKeys, `"CN=certificate 0 of a chain" has a key on the curve P-256`},
 		"P-256 between two of P-521":             {[]link{p521, {key: "P-256"}, p521}, xhttp.AnyKeys, `"CN=certificate 1 of a chain" has a key on the curve P-256`},
@@ -309,7 +309,7 @@ func TestAServerIsHeldToTheKeyLevel(t *testing.T) {
 			certificate, roots := chained(t, nil, chain.links...)
 
 			for _, level := range everyKeyLevel() {
-				status, err := taking(t, certificate, xhttp.Config{Roots: roots, Certificates: level})
+				status, err := taking(t, certificate, xhttp.Config{Roots: roots, MinKeys: level})
 
 				switch {
 				case level >= chain.from && (err != nil || status != http.StatusOK):
@@ -323,7 +323,7 @@ func TestAServerIsHeldToTheKeyLevel(t *testing.T) {
 
 			// A server the roots do not vouch for is that, whatever its keys.
 			for _, level := range everyKeyLevel() {
-				_, err := taking(t, certificate, xhttp.Config{Roots: x509.NewCertPool(), Certificates: level})
+				_, err := taking(t, certificate, xhttp.Config{Roots: x509.NewCertPool(), MinKeys: level})
 				if !notTrusted(err) || errors.Is(err, xhttp.ErrWeakKey) {
 					t.Errorf("level %d, under other roots: %v; want a certificate that is not trusted", level, err)
 				}
@@ -383,7 +383,7 @@ func TestOneChainTheLevelTakesIsEnough(t *testing.T) {
 			"the lesser chain presented last":  presenting(underStrong, underShort),
 		} {
 			for _, level := range everyKeyLevel() {
-				status, err := taking(t, presented, xhttp.Config{Roots: trusted.roots, Certificates: level})
+				status, err := taking(t, presented, xhttp.Config{Roots: trusted.roots, MinKeys: level})
 
 				switch {
 				case level >= trusted.from && (err != nil || status != http.StatusOK):
@@ -413,8 +413,8 @@ func TestAPinnedServerIsHeldByItsOwnKey(t *testing.T) {
 		"P-521, signed with SHA-256 by one presented": {
 			[]link{{key: "P-521"}, {key: "P-521"}, {"P-521", x509.ECDSAWithSHA256}}, xhttp.StrongestKeys,
 		},
-		"P-384":                           {[]link{{key: "P-384"}}, xhttp.LongKeys},
-		"ML-DSA-65":                       {[]link{{key: "ML-DSA-65"}}, xhttp.LongKeys},
+		"P-384":                           {[]link{{key: "P-384"}}, xhttp.StrongKeys},
+		"ML-DSA-65":                       {[]link{{key: "ML-DSA-65"}}, xhttp.StrongKeys},
 		"P-256":                           {[]link{{key: "P-256"}}, xhttp.AnyKeys},
 		"P-256, signed by a key on P-521": {[]link{{key: "P-521"}, {key: "P-256"}}, xhttp.AnyKeys},
 		edwards:                           {[]link{{key: edwards}}, xhttp.AnyKeys},
@@ -439,7 +439,7 @@ func TestAPinnedServerIsHeldByItsOwnKey(t *testing.T) {
 			} {
 				for _, level := range everyKeyLevel() {
 					status, err := get(t.Context(), t,
-						xhttp.NewClient(xhttp.Config{Pin: pin, Certificates: level}), started.URL)
+						xhttp.NewClient(xhttp.Config{Pin: pin, MinKeys: level}), started.URL)
 
 					switch {
 					case level >= device.from && (err != nil || status != http.StatusOK):
@@ -452,7 +452,7 @@ func TestAPinnedServerIsHeldByItsOwnKey(t *testing.T) {
 
 			for _, level := range everyKeyLevel() {
 				_, err := get(t.Context(), t, xhttp.NewClient(xhttp.Config{
-					Pin: pinned(t, host, fingerprinted(other)), Certificates: level,
+					Pin: pinned(t, host, fingerprinted(other)), MinKeys: level,
 				}), started.URL)
 				if !errors.Is(err, xhttp.ErrPinMismatch) || errors.Is(err, xhttp.ErrWeakKey) {
 					t.Errorf("level %d, pinned to another certificate: %v; want ErrPinMismatch alone", level, err)
@@ -477,9 +477,9 @@ func TestAServerOfTheAuthorityIsHeldToTheKeyLevel(t *testing.T) {
 	}{
 		"P-521":                         {[]link{{key: "P-521"}, {key: "P-521"}}, xhttp.StrongestKeys},
 		"ML-DSA-87":                     {[]link{{key: "ML-DSA-87"}, {key: "ML-DSA-87"}}, xhttp.StrongestKeys},
-		"a server of P-384":             {[]link{{key: "P-521"}, {key: "P-384"}}, xhttp.LongKeys},
-		"a root of P-384":               {[]link{{key: "P-384"}, {key: "P-521"}}, xhttp.LongKeys},
-		"a server signed with SHA-384":  {[]link{{key: "P-521"}, {"P-521", x509.ECDSAWithSHA384}}, xhttp.LongKeys},
+		"a server of P-384":             {[]link{{key: "P-521"}, {key: "P-384"}}, xhttp.StrongKeys},
+		"a root of P-384":               {[]link{{key: "P-384"}, {key: "P-521"}}, xhttp.StrongKeys},
+		"a server signed with SHA-384":  {[]link{{key: "P-521"}, {"P-521", x509.ECDSAWithSHA384}}, xhttp.StrongKeys},
 		"a server of P-256":             {[]link{{key: "P-521"}, {key: "P-256"}}, xhttp.AnyKeys},
 		"a root of P-256":               {[]link{{key: "P-256"}, {key: "P-521"}}, xhttp.AnyKeys},
 		"P-256 between, under the root": {[]link{{key: "P-521"}, {key: "P-256"}, {key: "P-521"}}, xhttp.AnyKeys},
@@ -494,7 +494,7 @@ func TestAServerOfTheAuthorityIsHeldToTheKeyLevel(t *testing.T) {
 				status, err := taking(
 					t,
 					certificate,
-					xhttp.Config{Authority: under(roots, anyone), Certificates: level},
+					xhttp.Config{Authority: under(roots, anyone), MinKeys: level},
 				)
 
 				switch {
@@ -504,7 +504,7 @@ func TestAServerOfTheAuthorityIsHeldToTheKeyLevel(t *testing.T) {
 					t.Errorf("level %d = %d, %v; want ErrWeakKey alone", level, status, err)
 				}
 
-				_, err = taking(t, certificate, xhttp.Config{Authority: under(others, anyone), Certificates: level})
+				_, err = taking(t, certificate, xhttp.Config{Authority: under(others, anyone), MinKeys: level})
 				if !mismatched(err) || errors.Is(err, xhttp.ErrWeakKey) {
 					t.Errorf("level %d, under another authority: %v; want ErrAuthorityMismatch alone", level, err)
 				}
@@ -599,7 +599,7 @@ func TestAProxyOverHTTPSIsHeldToTheKeyLevel(t *testing.T) {
 
 	through := func(level xhttp.KeyLevel) error {
 		_, err := get(t.Context(), t, xhttp.NewClient(xhttp.Config{
-			TLS: xhttp.Legacy, Roots: roots, Certificates: level, Proxy: http.ProxyURL(address),
+			MinTLS: xhttp.AnyClassical, Roots: roots, MinKeys: level, Proxy: http.ProxyURL(address),
 		}), "https://server.test/")
 
 		return err
@@ -644,7 +644,7 @@ func TestUnknownKeyLevelPanics(t *testing.T) {
 		"with an Identity":   {Identity: func() (*tls.Certificate, error) { return &certificate, nil }},
 	} {
 		for _, level := range []xhttp.KeyLevel{-1, xhttp.AnyKeys + 1} {
-			config.Certificates = level
+			config.MinKeys = level
 
 			if !panics(config) {
 				t.Errorf("%s, level %d: no panic", name, level)
@@ -652,7 +652,7 @@ func TestUnknownKeyLevelPanics(t *testing.T) {
 		}
 
 		for _, level := range everyKeyLevel() {
-			config.Certificates = level
+			config.MinKeys = level
 
 			if panics(config) {
 				t.Errorf("%s, level %d: a panic", name, level)

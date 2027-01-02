@@ -913,7 +913,7 @@ func TestADialersIdentity(t *testing.T) {
 		t.Parallel()
 
 		server := speak(t, asking(tls.VersionTLS12, tls.RequireAndVerifyClientCert))
-		config := xhttp.Config{Roots: roots, TLS: xhttp.Legacy, Identity: always(unknown)}
+		config := xhttp.Config{Roots: roots, MinTLS: xhttp.AnyClassical, Identity: always(unknown)}
 
 		conn, err := xhttp.NewDialer(config).DialContext(t.Context(), "tcp", server.address)
 		if conn != nil || !errors.Is(err, xhttp.ErrIdentityRefused) || errors.Is(err, xhttp.ErrHandshakeRefused) {
@@ -1047,9 +1047,9 @@ func TestNewDialerPanicsOnWhatItCannotDo(t *testing.T) {
 		"a Pin with Roots":           {Pin: pin, Roots: x509.NewCertPool()},
 		"an Authority with Roots":    {Authority: authority, Roots: x509.NewCertPool()},
 		"an Authority with a Pin":    {Authority: authority, Pin: pin},
-		"Obsolete without a Pin":     {TLS: xhttp.Obsolete},
-		"no such TLS level":          {TLS: xhttp.Obsolete + 1},
-		"no such key level":          {Certificates: xhttp.AnyKeys + 1},
+		"Obsolete without a Pin":     {MinTLS: xhttp.Obsolete},
+		"no such TLS level":          {MinTLS: xhttp.Obsolete + 1},
+		"no such key level":          {MinKeys: xhttp.AnyKeys + 1},
 	} {
 		if !panics(config) {
 			t.Errorf("%s: NewDialer did not panic", name)
@@ -1060,12 +1060,12 @@ func TestNewDialerPanicsOnWhatItCannotDo(t *testing.T) {
 		"the zero Config":               {},
 		"Roots":                         {Roots: x509.NewCertPool()},
 		"a Pin":                         {Pin: pin},
-		"a Pin at Obsolete":             {Pin: pin, TLS: xhttp.Obsolete},
+		"a Pin at Obsolete":             {Pin: pin, MinTLS: xhttp.Obsolete},
 		"an Authority":                  {Authority: authority},
 		"an Identity":                   {Identity: identity},
 		"an Identity with a Pin":        {Identity: identity, Pin: pin},
 		"an Identity with an Authority": {Identity: identity, Authority: authority},
-		"offline, at the lowest levels": {Offline: true, TLS: xhttp.Legacy, Certificates: xhttp.AnyKeys},
+		"offline, at the lowest levels": {Offline: true, MinTLS: xhttp.AnyClassical, MinKeys: xhttp.AnyKeys},
 	} {
 		if panics(config) {
 			t.Errorf("%s: NewDialer panicked", name)

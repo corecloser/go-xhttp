@@ -6,8 +6,8 @@ package xhttp_test
 //     for by name: a request that is not https fails with ErrCleartext unless
 //     Cleartext; a server without the key exchange of P-384 with ML-KEM-1024,
 //     or with no TLS 1.3, fails the handshake with ErrHandshakeRefused unless
-//     the transport names the level that takes what it has, AnyHybrid,
-//     Classical or Legacy, whether it says so with an alert (RFC 8446,
+//     the transport names the level that takes what it has, AnyPostQuantum,
+//     StrongClassical or AnyClassical, whether it says so with an alert (RFC 8446,
 //     4.1.1: "the server MUST abort the handshake with a handshake_failure
 //     or an insufficient_security alert") or answers in TLS 1.2 and leaves
 //     this side to end the handshake (appendix D.1: "If the server does not
@@ -257,7 +257,7 @@ func TestUnknownLevelPanics(t *testing.T) {
 					}
 				}()
 
-				build(xhttp.Config{TLS: level})
+				build(xhttp.Config{MinTLS: level})
 			}()
 		}
 	}
@@ -421,14 +421,14 @@ func TestWhatARefusedHandshakeIs(t *testing.T) {
 		config  xhttp.Config
 		refused bool
 	}{
-		"a server that answers in TLS 1.2, at HybridP384": {
+		"a server that answers in TLS 1.2, at StrongestPostQuantum": {
 			t.Context(), answeringInTLS12(t), xhttp.Config{}, true,
 		},
-		"a server that answers in TLS 1.2, at AnyHybrid": {
-			t.Context(), answeringInTLS12(t), xhttp.Config{TLS: xhttp.AnyHybrid}, true,
+		"a server that answers in TLS 1.2, at AnyPostQuantum": {
+			t.Context(), answeringInTLS12(t), xhttp.Config{MinTLS: xhttp.AnyPostQuantum}, true,
 		},
-		"a server that answers in TLS 1.2, at Classical": {
-			t.Context(), answeringInTLS12(t), xhttp.Config{TLS: xhttp.Classical}, true,
+		"a server that answers in TLS 1.2, at StrongClassical": {
+			t.Context(), answeringInTLS12(t), xhttp.Config{MinTLS: xhttp.StrongClassical}, true,
 		},
 		"a server that does not speak TLS": {
 			t.Context(), "https://" + strings.TrimPrefix(plain.URL, "http://"), xhttp.Config{}, true,

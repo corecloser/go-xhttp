@@ -675,7 +675,7 @@ func TestWhatNoAttemptChangesIsNotRetried(t *testing.T) {
 	t.Cleanup(demanding.Close)
 
 	presenting := trusting
-	presenting.Certificates = xhttp.AnyKeys
+	presenting.MinKeys = xhttp.AnyKeys
 	presenting.Identity = func() (*tls.Certificate, error) { return &demanding.TLS.Certificates[0], nil }
 
 	// A pin of the untrusted server to a certificate it does not have.
@@ -773,8 +773,8 @@ func TestARedirectTheTransportRefusesIsNotRetried(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	base := &counting{base: xhttp.NewTransport(xhttp.Config{
-		Roots:        server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs,
-		Certificates: xhttp.AnyKeys,
+		Roots:   server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs,
+		MinKeys: xhttp.AnyKeys,
 	})}
 	client := &http.Client{Transport: retry.NewTransport(base, quick(3))}
 

@@ -330,7 +330,7 @@ func TestAServerIsPinnedByItsKeyWhateverItsCertificate(t *testing.T) {
 	t.Parallel()
 
 	loose := func(pin xhttp.Pin) *http.Client {
-		return xhttp.NewClient(xhttp.Config{Pin: pin, Certificates: xhttp.AnyKeys})
+		return xhttp.NewClient(xhttp.Config{Pin: pin, MinKeys: xhttp.AnyKeys})
 	}
 
 	for kind, key := range keys(t) {
@@ -477,8 +477,8 @@ func TestACertificateOfThePinnedKeyWithoutTheKeyCompletesNoHandshake(t *testing.
 		version uint16
 		level   xhttp.TLSLevel
 	}{
-		"TLS 1.3": {tls.VersionTLS13, xhttp.HybridP384},
-		"TLS 1.2": {tls.VersionTLS12, xhttp.Legacy},
+		"TLS 1.3": {tls.VersionTLS13, xhttp.StrongestPostQuantum},
+		"TLS 1.2": {tls.VersionTLS12, xhttp.AnyClassical},
 	} {
 		var heard atomic.Int32
 
@@ -498,7 +498,7 @@ func TestACertificateOfThePinnedKeyWithoutTheKeyCompletesNoHandshake(t *testing.
 		}
 
 		to := func(server string) (int, error) {
-			client := xhttp.NewClient(xhttp.Config{Pin: keyed(t, server, key.Public()), TLS: reached.level})
+			client := xhttp.NewClient(xhttp.Config{Pin: keyed(t, server, key.Public()), MinTLS: reached.level})
 
 			return get(t.Context(), t, client, "https://"+server)
 		}

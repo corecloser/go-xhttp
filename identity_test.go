@@ -654,9 +654,9 @@ func TestAnIdentityWithoutItsKey(t *testing.T) {
 				address, shown := witness(t, certificate, version)
 
 				for known, config := range map[string]xhttp.Config{
-					"roots": {Roots: roots, TLS: xhttp.Legacy, Identity: always(given)},
+					"roots": {Roots: roots, MinTLS: xhttp.AnyClassical, Identity: always(given)},
 					"a pin": {
-						Pin: pinned(t, address, fingerprinted(certificate)), TLS: xhttp.Legacy, Identity: always(given),
+						Pin: pinned(t, address, fingerprinted(certificate)), MinTLS: xhttp.AnyClassical, Identity: always(given),
 					},
 				} {
 					_, failed := ask(t, xhttp.NewClient(config), "https://"+address)
@@ -709,9 +709,9 @@ func TestAnIdentityWhoseKeyDoesNotSignInTheHandshake(t *testing.T) {
 
 	configs := func(address string) map[string]xhttp.Config {
 		return map[string]xhttp.Config{
-			"roots": {Roots: roots, TLS: xhttp.Legacy, Identity: always(mine)},
+			"roots": {Roots: roots, MinTLS: xhttp.AnyClassical, Identity: always(mine)},
 			"a pin": {
-				Pin: pinned(t, address, fingerprinted(certificate)), TLS: xhttp.Legacy, Identity: always(mine),
+				Pin: pinned(t, address, fingerprinted(certificate)), MinTLS: xhttp.AnyClassical, Identity: always(mine),
 			},
 		}
 	}
@@ -885,7 +885,7 @@ func TestAServerThatRefusesTheCertificate(t *testing.T) {
 			config.MinVersion, config.MaxVersion = tls.VersionTLS12, tls.VersionTLS12
 		}, nil)
 
-		with := xhttp.Config{TLS: xhttp.Legacy, Roots: server.roots, Identity: always(unknown)}
+		with := xhttp.Config{MinTLS: xhttp.AnyClassical, Roots: server.roots, Identity: always(unknown)}
 
 		_, err := ask(t, xhttp.NewClient(with), server.address)
 		refused(t, 1, "a certificate of an authority the server does not know, within the handshake", err)
@@ -894,7 +894,7 @@ func TestAServerThatRefusesTheCertificate(t *testing.T) {
 		// 7.4.6: the server "MAY respond with a fatal handshake_failure
 		// alert"): the server says what it says of any handshake it
 		// refuses, and that is all a client can make of it.
-		_, err = ask(t, xhttp.NewClient(xhttp.Config{TLS: xhttp.Legacy, Roots: server.roots}), server.address)
+		_, err = ask(t, xhttp.NewClient(xhttp.Config{MinTLS: xhttp.AnyClassical, Roots: server.roots}), server.address)
 		if !errors.Is(err, xhttp.ErrHandshakeRefused) || errors.Is(err, xhttp.ErrIdentityRefused) {
 			t.Errorf("no certificate, with TLS 1.2: %v, want ErrHandshakeRefused and no ErrIdentityRefused", err)
 		}
@@ -936,7 +936,7 @@ func TestAnIdentityExcludesAProxyAndCleartext(t *testing.T) {
 		"with Roots": {Identity: identity, Roots: x509.NewCertPool()},
 		"with a Pin": {Identity: identity, Pin: pin},
 		"with the rest": {
-			Identity: identity, TLS: xhttp.Legacy, UserAgent: "contract/1", StallTimeout: -1, Offline: true,
+			Identity: identity, MinTLS: xhttp.AnyClassical, UserAgent: "contract/1", StallTimeout: -1, Offline: true,
 		},
 	} {
 		if panics(config) {

@@ -14,8 +14,8 @@
 //   - sends https only. A request with another scheme fails with
 //     [ErrCleartext], unless [Config.Cleartext];
 //   - speaks TLS 1.3 and agrees its keys with the curve P-384 and ML-KEM-1024
-//     together, or not at all ([HybridP384]). [AnyHybrid], [Classical] and
-//     [Legacy] each give something of that up for every connection of the
+//     together, or not at all ([StrongestPostQuantum]). [AnyPostQuantum], [StrongClassical] and
+//     [AnyClassical] each give something of that up for every connection of the
 //     transport that names them, and for no other: a program that needs two
 //     levels makes two transports. [Obsolete] gives up forward secrecy as
 //     well, for a pinned server alone;
@@ -23,10 +23,10 @@
 //     by no other ([StrongestKeys]): its certificate's and, under roots or
 //     an authority, that of every certificate of a chain that vouches for
 //     it, the root's included. Any other server fails the handshake with
-//     [ErrWeakKey], unless [Config.Certificates] names [LongKeys] or
+//     [ErrWeakKey], unless [Config.MinKeys] names [StrongKeys] or
 //     [AnyKeys]. No public authority issues such a chain: the zero Config
 //     is for servers under an authority of the program's own, and a
-//     transport for the public web names AnyKeys, and most often AnyHybrid
+//     transport for the public web names AnyKeys, and most often AnyPostQuantum
 //     with it;
 //   - fails with [ErrStalled] an exchange the server leaves waiting for a
 //     minute: a request it has stopped taking, one whose response has not
@@ -159,7 +159,7 @@
 //     a key its [KeyLevel] does not take: its certificate's, or one of
 //     every chain that vouches for it. The error says which certificate.
 //     No retry changes that; the transport is made with the
-//     Config.Certificates that takes the key, or the server is given
+//     Config.MinKeys that takes the key, or the server is given
 //     another. Nothing was sent over that connection.
 //   - [ErrAuthorityMismatch]: what a transport that has an [Authority] met
 //     is not a server of that authority: its certificate does not chain to

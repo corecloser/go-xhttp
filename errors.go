@@ -74,7 +74,7 @@ var (
 	// [ErrHandshakeRefused].
 	ErrPinMismatch = errors.New("not the pinned server")
 	// ErrWeakKey is the error of a TLS handshake with a server known by a
-	// key the transport's [KeyLevel] does not take ([Config.Certificates]):
+	// key the transport's [KeyLevel] does not take ([Config.MinKeys]):
 	// the key of its certificate, or one of every chain of certificates
 	// that vouches for it; or, at [StrongestKeys], a certificate signed
 	// otherwise than that level has it. The error says which certificate,

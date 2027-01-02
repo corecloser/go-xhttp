@@ -77,7 +77,7 @@ func presenterOf(config Config, dial dialer, protocols ...string) *presenter {
 	return &presenter{
 		identity:  config.Identity,
 		authority: trust.Authority(config.Authority),
-		keys:      config.Certificates,
+		keys:      config.MinKeys,
 		dial:      dial,
 		shared:    shared,
 		dated:     !config.Pin.set,
