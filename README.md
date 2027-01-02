@@ -203,8 +203,10 @@ client := xhttp.NewClient(xhttp.Config{
   exchange under way when it ends fails with `ErrExpired`, and the next
   request makes a new connection, with the certificate there is by then.
   Under a `Pin` no date is consulted, the client's own included.
-- `ErrIdentity` is the function's failure; `ErrIdentityRefused` is the
-  server's refusal of the certificate, or of a client that has none.
+- `ErrIdentity` is the function's failure, a certificate whose key has no
+  signature the handshake takes included, an ML-DSA key with TLS 1.2 for
+  instance; `ErrIdentityRefused` is the server's refusal of the
+  certificate, or of a client that has none.
 
 ## A protocol that is not HTTP
 

@@ -102,8 +102,8 @@ func (p *presenter) connect(ctx context.Context, network, address string) (*tls.
 	}
 
 	if p.identity != nil {
-		own.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
-			return present(p.identity, conn, p.dated)
+		own.GetClientCertificate = func(asked *tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			return present(p.identity, asked, conn, p.dated)
 		}
 	}
 
@@ -192,11 +192,17 @@ func failed(ctx context.Context, err error) {
 	}
 }
 
-// present asks identity for the certificate of one handshake, and has conn
-// end when that certificate does. What it returns is a certificate and the
-// key of it: crypto/tls sends a certificate before it signs with its key,
-// and sends one it has no key for.
-func present(identity func() (*tls.Certificate, error), conn *trust.Bounded, dated bool) (*tls.Certificate, error) {
+// present asks identity for the certificate of the handshake the server
+// asked one in, and has conn end when that certificate does. What it returns
+// is a certificate, the key of it, and a key that signs in that handshake:
+// crypto/tls sends a certificate before it signs with its key, and sends one
+// it has no key for, or whose key has no signature the handshake takes.
+func present(
+	identity func() (*tls.Certificate, error),
+	asked *tls.CertificateRequestInfo,
+	conn *trust.Bounded,
+	dated bool,
+) (*tls.Certificate, error) {
 	certificate, err := identity()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrIdentity, err)
@@ -222,6 +228,15 @@ func present(identity func() (*tls.Certificate, error), conn *trust.Bounded, dat
 	})
 	if !compared || !public.Equal(leaf.PublicKey) {
 		return nil, fmt.Errorf("%w: Config.Identity gave a certificate and a key that is not its own", ErrIdentity)
+	}
+
+	// Without the authorities the server names: a certificate under none of
+	// them is the server's to refuse.
+	signing := tls.CertificateRequestInfo{Version: asked.Version, SignatureSchemes: asked.SignatureSchemes}
+	if err := signing.SupportsCertificate(certificate); err != nil {
+		return nil, fmt.Errorf(
+			"%w: Config.Identity gave a certificate whose key does not sign in this handshake: %w", ErrIdentity, err,
+		)
 	}
 
 	if dated {

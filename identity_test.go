@@ -40,11 +40,13 @@ package xhttp_test
 //     HTTP/1.1 to a server that would speak HTTP/2.
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
@@ -73,7 +75,9 @@ import (
 var errNoKey = errors.New("the key is not there")
 
 // vouching makes an authority that signs the certificates of clients, and
-// the pool that trusts it.
+// the pool that trusts it. Each has a name of its own: a server tells a
+// client the names of the authorities it takes, and two of one name are one
+// to whoever reads them.
 func vouching(t *testing.T) (tls.Certificate, *x509.CertPool) {
 	t.Helper()
 
@@ -84,7 +88,7 @@ func vouching(t *testing.T) (tls.Certificate, *x509.CertPool) {
 
 	template := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "an authority of clients"},
+		Subject:               pkix.Name{CommonName: "an authority of clients", SerialNumber: rand.Text()},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(24 * time.Hour),
 		KeyUsage:              x509.KeyUsageCertSign,
@@ -119,13 +123,26 @@ func client(
 ) (*tls.Certificate, string) {
 	t.Helper()
 
-	if usage == nil {
-		usage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
-	}
-
 	key, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	return clientOf(t, authority, expires, key, usage...)
+}
+
+// clientOf is client, for a certificate of that key.
+func clientOf(
+	t *testing.T,
+	authority tls.Certificate,
+	expires time.Time,
+	key crypto.Signer,
+	usage ...x509.ExtKeyUsage,
+) (*tls.Certificate, string) {
+	t.Helper()
+
+	if usage == nil {
+		usage = []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}
 	}
 
 	serial, err := rand.Int(rand.Reader, big.NewInt(1<<62))
@@ -142,7 +159,7 @@ func client(
 		ExtKeyUsage:  usage,
 	}
 
-	encoded, err := x509.CreateCertificate(rand.Reader, template, authority.Leaf, &key.PublicKey, authority.PrivateKey)
+	encoded, err := x509.CreateCertificate(rand.Reader, template, authority.Leaf, key.Public(), authority.PrivateKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -655,6 +672,130 @@ func TestAnIdentityWithoutItsKey(t *testing.T) {
 			})
 		}
 	}
+}
+
+// overheard is a connection that keeps what is read from it.
+type overheard struct {
+	net.Conn
+
+	read *bytes.Buffer
+}
+
+func (c overheard) Read(into []byte) (int, error) {
+	read, err := c.Conn.Read(into)
+	c.read.Write(into[:read])
+
+	return read, err
+}
+
+// TestAnIdentityWhoseKeyDoesNotSignInTheHandshake: a certificate whose key
+// has no signature for the handshake the server chose, an ML-DSA one with
+// TLS 1.2, is ErrIdentity and no refusal of the server's, and the
+// certificate is in nothing the server reads, where a client's certificate
+// is not enciphered; under roots and under a pin, of a transport and of a
+// dialer. With TLS 1.3 the same certificate is presented.
+func TestAnIdentityWhoseKeyDoesNotSignInTheHandshake(t *testing.T) {
+	t.Parallel()
+
+	authority, _ := vouching(t)
+	certificate, roots := rooted(t, nil)
+
+	lattice, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mine, _ := clientOf(t, authority, tomorrow(), lattice)
+
+	configs := func(address string) map[string]xhttp.Config {
+		return map[string]xhttp.Config{
+			"roots": {Roots: roots, TLS: xhttp.Legacy, Identity: always(mine)},
+			"a pin": {
+				Pin: pinned(t, address, fingerprinted(certificate)), TLS: xhttp.Legacy, Identity: always(mine),
+			},
+		}
+	}
+
+	t.Run("TLS 1.2", func(t *testing.T) {
+		t.Parallel()
+
+		// What the server read of each connection, once its handshake has
+		// ended on its side.
+		heard := make(chan []byte, 1)
+
+		address := answeringEachConnection(t, func(conn net.Conn) {
+			var read bytes.Buffer
+
+			secured := tls.Server(overheard{Conn: conn, read: &read}, &tls.Config{
+				Certificates: []tls.Certificate{certificate},
+				MinVersion:   tls.VersionTLS12,
+				MaxVersion:   tls.VersionTLS12,
+				ClientAuth:   tls.RequireAnyClientCert,
+			})
+
+			// Its error is the client's to tell.
+			_ = secured.HandshakeContext(t.Context())
+
+			select {
+			case heard <- read.Bytes():
+			case <-t.Context().Done():
+			}
+		})
+
+		kept := func(name string, err error) {
+			t.Helper()
+
+			if !errors.Is(err, xhttp.ErrIdentity) || errors.Is(err, xhttp.ErrHandshakeRefused) ||
+				errors.Is(err, xhttp.ErrIdentityRefused) {
+				t.Errorf("%s: %v, want ErrIdentity and no refusal", name, err)
+			}
+
+			select {
+			case read := <-heard:
+				if bytes.Contains(read, mine.Certificate[0]) {
+					t.Errorf("%s: the certificate is in what the server read", name)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatalf("%s: the server never told of its handshake", name)
+			}
+		}
+
+		for known, config := range configs(address) {
+			_, failed := ask(t, xhttp.NewClient(config), "https://"+address)
+			kept(known+", a transport", failed)
+
+			conn, failed := xhttp.NewDialer(config).DialContext(t.Context(), "tcp", address)
+			if conn != nil {
+				_ = conn.Close()
+			}
+
+			kept(known+", a dialer", failed)
+		}
+	})
+
+	t.Run("TLS 1.3", func(t *testing.T) {
+		t.Parallel()
+
+		address, shown := witness(t, certificate, tls.VersionTLS13)
+
+		for known, config := range configs(address) {
+			conn, err := xhttp.NewDialer(config).DialContext(t.Context(), "tcp", address)
+			if err != nil {
+				t.Fatalf("%s: %v, want a connection", known, err)
+			}
+
+			_ = conn.Close()
+
+			select {
+			case seen := <-shown:
+				if seen != 1 {
+					t.Errorf("%s: the server was shown %d certificates, want one", known, seen)
+				}
+			case <-time.After(20 * time.Second):
+				t.Fatalf("%s: the server never told of its handshake", known)
+			}
+		}
+	})
 }
 
 // TestAServerThatRefusesTheCertificate: a certificate of an authority the

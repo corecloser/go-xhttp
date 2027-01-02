@@ -65,12 +65,13 @@ type Config struct {
 	// the one presented from then on, with no new transport. The key is the
 	// certificate's PrivateKey, a crypto.Signer whose Public is the key the
 	// certificate holds: one kept in hardware does as well as one in
-	// memory. An error, no certificate, or a certificate without that key,
-	// fails the handshake with [ErrIdentity], and the server is presented
-	// nothing; a server that refuses what it is given
-	// fails the request with [ErrIdentityRefused]. It is called by several
-	// goroutines at once, one for each connection being made, and is to be
-	// safe for that.
+	// memory. An error, no certificate, a certificate without that key, or
+	// one whose key has no signature the handshake takes, an ML-DSA key
+	// with TLS 1.2 for instance, fails the handshake with [ErrIdentity],
+	// and the server is presented nothing; a server that refuses what it is
+	// given fails the request with [ErrIdentityRefused]. It is called by
+	// several goroutines at once, one for each connection being made, and
+	// is to be safe for that.
 	//
 	// Such a transport takes no proxy, the environment's included, and
 	// NewTransport panics when Proxy or Cleartext is set too. Its
