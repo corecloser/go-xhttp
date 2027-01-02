@@ -31,7 +31,12 @@ import (
 func TestTLSLevels(t *testing.T) {
 	t.Parallel()
 
-	everyLevel := []xhttp.TLSLevel{xhttp.HybridP384, xhttp.AnyHybrid, xhttp.Classical, xhttp.Legacy}
+	everyLevel := []xhttp.TLSLevel{
+		xhttp.StrongestPostQuantum,
+		xhttp.AnyPostQuantum,
+		xhttp.StrongClassical,
+		xhttp.AnyClassical,
+	}
 
 	only := func(curve tls.CurveID) func(*tls.Config) {
 		return func(config *tls.Config) { config.CurvePreferences = []tls.CurveID{curve} }
@@ -59,7 +64,7 @@ func TestTLSLevels(t *testing.T) {
 			server, roots := secure(t, ok, offer.configure)
 
 			for _, level := range everyLevel {
-				client := xhttp.NewClient(xhttp.Config{Roots: roots, TLS: level})
+				client := xhttp.NewClient(xhttp.Config{Roots: roots, MinTLS: level})
 
 				status, err := get(t.Context(), t, client, server.URL)
 
@@ -74,11 +79,11 @@ func TestTLSLevels(t *testing.T) {
 	}
 }
 
-// TestAnyHybridHasX25519First: of the three exchanges AnyHybrid offers, the
+// TestAnyPostQuantumHasX25519First: of the three exchanges AnyPostQuantum offers, the
 // one of X25519 with ML-KEM-768 is offered first, and is the one agreed on
-// with a server that has them all; HybridP384 offers its one, and agrees on
+// with a server that has them all; StrongestPostQuantum offers its one, and agrees on
 // it.
-func TestAnyHybridHasX25519First(t *testing.T) {
+func TestAnyPostQuantumHasX25519First(t *testing.T) {
 	t.Parallel()
 
 	var offered atomic.Pointer[[]tls.CurveID]
@@ -96,13 +101,13 @@ func TestAnyHybridHasX25519First(t *testing.T) {
 		level  xhttp.TLSLevel
 		offers []tls.CurveID
 	}{
-		"HybridP384": {xhttp.HybridP384, []tls.CurveID{tls.SecP384r1MLKEM1024}},
-		"AnyHybrid": {
-			xhttp.AnyHybrid,
+		"StrongestPostQuantum": {xhttp.StrongestPostQuantum, []tls.CurveID{tls.SecP384r1MLKEM1024}},
+		"AnyPostQuantum": {
+			xhttp.AnyPostQuantum,
 			[]tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024},
 		},
 	} {
-		got, err := ask(t, xhttp.NewClient(xhttp.Config{Roots: roots, TLS: row.level}), server.URL)
+		got, err := ask(t, xhttp.NewClient(xhttp.Config{Roots: roots, MinTLS: row.level}), server.URL)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

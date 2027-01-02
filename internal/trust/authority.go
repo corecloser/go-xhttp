@@ -169,10 +169,10 @@ func Leaf(certificate *tls.Certificate) (*x509.Certificate, error) {
 
 // The levels, in the order of xhttp.TLSLevel.
 const (
-	hybridP384 = iota
-	anyHybrid
-	classical
-	legacy
+	strongestPostQuantum = iota
+	anyPostQuantum
+	strongClassical
+	anyClassical
 	obsolete
 )
 
@@ -188,12 +188,12 @@ func Level(config *tls.Config, level int) bool {
 	}
 
 	switch level {
-	case hybridP384:
+	case strongestPostQuantum:
 		exchanges = exchanges[:1]
-	case anyHybrid:
+	case anyPostQuantum:
 		exchanges = exchanges[:3]
-	case classical:
-	case legacy:
+	case strongClassical:
+	case anyClassical:
 		// Go's own, TLS 1.2 and the exchanges of 256 bits included.
 		return true
 	case obsolete:

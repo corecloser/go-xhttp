@@ -7,11 +7,11 @@ package xhttp_test
 // exchange are among InsecureCipherSuites, and a client offers one only when
 // its Config.CipherSuites names it):
 //   - a server of TLS 1.2 that agrees its keys by RSA and nothing else, with
-//     AES-GCM, is reached at Obsolete and at no other level: at Legacy the
+//     AES-GCM, is reached at Obsolete and at no other level: at AnyClassical the
 //     handshake is ErrHandshakeRefused, and the server hears nothing;
 //   - one that has only RSA with a cipher that is not AES-GCM is not reached
 //     at Obsolete either;
-//   - Obsolete gives up nothing else: every server Legacy reaches is reached,
+//   - Obsolete gives up nothing else: every server AnyClassical reaches is reached,
 //     and one that offers a better exchange as well agrees its keys by that;
 //   - a server that presents the pinned certificate without its key completes
 //     no handshake, in this exchange as in any;
@@ -111,7 +111,7 @@ func reach(t *testing.T, server, fingerprint string, level xhttp.TLSLevel) (int,
 	t.Helper()
 
 	client := xhttp.NewClient(
-		xhttp.Config{Pin: pinned(t, server, fingerprint), TLS: level, Certificates: xhttp.AnyKeys},
+		xhttp.Config{Pin: pinned(t, server, fingerprint), MinTLS: level, MinKeys: xhttp.AnyKeys},
 	)
 
 	return get(t.Context(), t, client, "https://"+server)
@@ -119,7 +119,7 @@ func reach(t *testing.T, server, fingerprint string, level xhttp.TLSLevel) (int,
 
 // TestObsoleteReachesAServerOfRSAKeyExchangeAlone: with AES-GCM, of either
 // size, and by that suite; no other level does, and the server hears nothing
-// of a client at Legacy.
+// of a client at AnyClassical.
 func TestObsoleteReachesAServerOfRSAKeyExchangeAlone(t *testing.T) {
 	t.Parallel()
 
@@ -129,7 +129,7 @@ func TestObsoleteReachesAServerOfRSAKeyExchangeAlone(t *testing.T) {
 		name := tls.CipherSuiteName(offered)
 		server, heard, suite := offering(t, certificate, rsaAlone(offered))
 
-		for _, level := range []xhttp.TLSLevel{xhttp.HybridP384, xhttp.AnyHybrid, xhttp.Classical, xhttp.Legacy} {
+		for _, level := range []xhttp.TLSLevel{xhttp.StrongestPostQuantum, xhttp.AnyPostQuantum, xhttp.StrongClassical, xhttp.AnyClassical} {
 			_, err := reach(t, server, fingerprint, level)
 			if !errors.Is(err, xhttp.ErrHandshakeRefused) || errors.Is(err, xhttp.ErrPinMismatch) {
 				t.Errorf("%s, level %d: %v, want ErrHandshakeRefused alone", name, level, err)
@@ -172,7 +172,7 @@ func TestObsoleteOffersNoOtherObsoleteSuite(t *testing.T) {
 	}
 }
 
-// TestObsoleteGivesUpNothingElse: what Legacy reaches, Obsolete reaches, and
+// TestObsoleteGivesUpNothingElse: what AnyClassical reaches, Obsolete reaches, and
 // a server that offers a better exchange beside RSA's is not brought down to
 // RSA's.
 func TestObsoleteGivesUpNothingElse(t *testing.T) {
@@ -193,7 +193,7 @@ func TestObsoleteGivesUpNothingElse(t *testing.T) {
 	} {
 		server, heard, suite := offering(t, certificate, offer)
 
-		for _, level := range []xhttp.TLSLevel{xhttp.Legacy, xhttp.Obsolete} {
+		for _, level := range []xhttp.TLSLevel{xhttp.AnyClassical, xhttp.Obsolete} {
 			before := heard.Load()
 
 			status, err := reach(t, server, fingerprint, level)
@@ -254,14 +254,14 @@ func TestObsoleteIsForAPinnedServer(t *testing.T) {
 		"Cleartext":          {Cleartext: true},
 		"Offline":            {Offline: true},
 	} {
-		config.TLS = xhttp.Obsolete
+		config.MinTLS = xhttp.Obsolete
 
 		if !panics(config) {
 			t.Errorf("Obsolete with %s and no Pin: NewTransport did not panic", name)
 		}
 	}
 
-	if panics(xhttp.Config{TLS: xhttp.Obsolete, Pin: pinned(t, "device.test", fingerprint)}) {
+	if panics(xhttp.Config{MinTLS: xhttp.Obsolete, Pin: pinned(t, "device.test", fingerprint)}) {
 		t.Error("Obsolete with a Pin: NewTransport panicked")
 	}
 }

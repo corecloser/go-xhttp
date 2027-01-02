@@ -65,18 +65,18 @@ var (
 // Config is what a listener holds its connections to. Identity is needed,
 // and exactly one of Authority and Keys: a server knows its clients one way.
 type Config struct {
-	// TLS is the level of every connection the listener takes, with the
+	// MinTLS is the level of every connection the listener takes, with the
 	// meaning it has for a transport. The zero value is the strictest, and
 	// [xhttp.Obsolete] is no level of a listener.
-	TLS xhttp.TLSLevel
-	// Certificates is the level of the keys a client is known by, with the
+	MinTLS xhttp.TLSLevel
+	// MinKeys is the level of the keys a client is known by, with the
 	// meaning it has for a transport: under an Authority the keys of a
 	// chain that vouches for the client, the root's among them, and under
 	// Keys the client's own key. It is held last, to a client the listener
 	// would serve but for that: the authority's function, and Keys, have
 	// been asked by then. A client whose keys it does not take completes no
 	// handshake. The zero value is the strictest.
-	Certificates xhttp.KeyLevel
+	MinKeys xhttp.KeyLevel
 	// Identity is the certificate the listener presents of itself. It is
 	// called at every TLS handshake, so a certificate that is renewed while
 	// the program runs is the one presented from then on, with no new
@@ -159,7 +159,7 @@ func New(inner net.Listener, config Config) net.Listener {
 		)
 	}
 
-	// #nosec G402 -- Legacy is Go's own floor, and a listener gets it only by name
+	// #nosec G402 -- AnyClassical is Go's own floor, and a listener gets it only by name
 	shared := &tls.Config{
 		// A certificate from every client, and no word of crypto/tls on it:
 		// VerifyConnection is what holds it to the authority, or to the keys.
@@ -172,12 +172,12 @@ func New(inner net.Listener, config Config) net.Listener {
 
 	// What a transport gives up to reach a device that has nothing else, a
 	// listener has no client to give up for.
-	if config.TLS == xhttp.Obsolete || !trust.Level(shared, int(config.TLS)) {
-		panic(fmt.Sprintf("listen: there is no TLS level %d for a listener", config.TLS))
+	if config.MinTLS == xhttp.Obsolete || !trust.Level(shared, int(config.MinTLS)) {
+		panic(fmt.Sprintf("listen: there is no TLS level %d for a listener", config.MinTLS))
 	}
 
-	if !trust.KeyLevel(int(config.Certificates)) {
-		panic(fmt.Sprintf("listen: there is no key level %d", config.Certificates))
+	if !trust.KeyLevel(int(config.MinKeys)) {
+		panic(fmt.Sprintf("listen: there is no key level %d", config.MinKeys))
 	}
 
 	return &listener{
@@ -186,7 +186,7 @@ func New(inner net.Listener, config Config) net.Listener {
 		identity:  config.Identity,
 		authority: authority,
 		keys:      config.Keys,
-		level:     config.Certificates,
+		level:     config.MinKeys,
 	}
 }
 

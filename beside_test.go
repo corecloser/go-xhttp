@@ -243,7 +243,7 @@ func TestAnErrorThatIsNotThePackagesIsNetHTTPs(t *testing.T) {
 
 		for at, transport := range [2]http.RoundTripper{
 			&http.Transport{},
-			xhttp.NewTransport(xhttp.Config{Cleartext: true, TLS: xhttp.Legacy}),
+			xhttp.NewTransport(xhttp.Config{Cleartext: true, MinTLS: xhttp.AnyClassical}),
 		} {
 			req, err := http.NewRequestWithContext(failing.ctx, http.MethodPut, failing.address, http.NoBody)
 			if err != nil {

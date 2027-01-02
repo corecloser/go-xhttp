@@ -319,7 +319,7 @@ func TestAnotherCertificateIsNotThePinnedServer(t *testing.T) {
 // is public, and a server that presents it with a key of its own is what
 // stands between a client and the pinned server. Where the server that
 // holds the key is reached, in TLS 1.3 at every level and in TLS 1.2 at
-// Legacy, the one that does not fails the handshake and hears nothing of the
+// AnyClassical, the one that does not fails the handshake and hears nothing of the
 // request; the error is the handshake's, not the pin's.
 func TestThePinnedCertificateWithoutItsKeyCompletesNoHandshake(t *testing.T) {
 	t.Parallel()
@@ -351,15 +351,15 @@ func TestThePinnedCertificateWithoutItsKeyCompletesNoHandshake(t *testing.T) {
 		version uint16
 		levels  []xhttp.TLSLevel
 	}{
-		"TLS 1.3": {tls.VersionTLS13, []xhttp.TLSLevel{xhttp.HybridP384, xhttp.AnyHybrid, xhttp.Classical, xhttp.Legacy}},
-		"TLS 1.2": {tls.VersionTLS12, []xhttp.TLSLevel{xhttp.Legacy}},
+		"TLS 1.3": {tls.VersionTLS13, []xhttp.TLSLevel{xhttp.StrongestPostQuantum, xhttp.AnyPostQuantum, xhttp.StrongClassical, xhttp.AnyClassical}},
+		"TLS 1.2": {tls.VersionTLS12, []xhttp.TLSLevel{xhttp.AnyClassical}},
 	} {
 		holder, _ := serving(certificate, reached.version)
 		impostor, heard := serving(keyless, reached.version)
 
 		for _, level := range reached.levels {
 			to := func(server string) (int, error) {
-				client := xhttp.NewClient(xhttp.Config{Pin: pinned(t, server, fingerprint), TLS: level})
+				client := xhttp.NewClient(xhttp.Config{Pin: pinned(t, server, fingerprint), MinTLS: level})
 
 				return get(t.Context(), t, client, "https://"+server)
 			}
@@ -477,7 +477,9 @@ func TestAPinExcludesWhatItReplaces(t *testing.T) {
 		}
 	}
 
-	if panics(xhttp.Config{Pin: pin, TLS: xhttp.Legacy, UserAgent: "contract/1", StallTimeout: -1, Offline: true}) {
+	if panics(
+		xhttp.Config{Pin: pin, MinTLS: xhttp.AnyClassical, UserAgent: "contract/1", StallTimeout: -1, Offline: true},
+	) {
 		t.Error("a Pin with a level, a User-Agent, a stall timeout and Offline: NewTransport panicked")
 	}
 }

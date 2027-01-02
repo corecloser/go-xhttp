@@ -23,8 +23,8 @@ client.Transport = retry.NewTransport(client.Transport, retry.Options{Retries: 3
 | Scheme | https only, `ErrCleartext` otherwise | `Config.Cleartext` |
 | Proxy | the environment's; credentials for it over https only, or to a loopback address (`127.0.0.1`, `[::1]`; not the name `localhost`), `ErrCleartext` otherwise | `Config.Proxy`, `Config.Cleartext` |
 | Trust | the system's roots | `Config.Roots`; or `Config.Pin`, one server by its certificate's fingerprint or by its public key, and no other host, `ErrPinMismatch` otherwise; or `Config.Authority`, the servers of an authority of your own by the URI in their certificates, `ErrAuthorityMismatch` otherwise; or `Config.Unnamed` with `Config.Roots`, the servers those roots vouch for and no host name |
-| TLS | `HybridP384`: TLS 1.3, and one key exchange, the curve P-384 with ML-KEM-1024 | `Config.TLS`, for the whole transport: `AnyHybrid`, the hybrids of ML-KEM-768 as well; `Classical`, P-384 or P-521 alone as well; `Legacy`, TLS as Go defaults it; `Obsolete`, under a `Config.Pin` only, the RSA key exchange of TLS 1.2 as well |
-| Certificate keys | `StrongestKeys`: ML-DSA-87 or the curve P-521 for every key of a chain, the root's included, each certificate under the root signed with ML-DSA-87 or with ECDSA and SHA-512; under a pin, for the server's own key; `ErrWeakKey` otherwise | `Config.Certificates`, for the whole transport: `LongKeys`, the curve P-384, RSA from 3072 bits and the smaller ML-DSA as well; `AnyKeys`, whatever Go verifies |
+| TLS | `StrongestPostQuantum`: TLS 1.3, and one key exchange, the curve P-384 with ML-KEM-1024 | `Config.MinTLS`, for the whole transport: `AnyPostQuantum`, the hybrids of ML-KEM-768 as well; `StrongClassical`, P-384 or P-521 alone as well; `AnyClassical`, TLS as Go defaults it; `Obsolete`, under a `Config.Pin` only, the RSA key exchange of TLS 1.2 as well |
+| Certificate keys | `StrongestKeys`: ML-DSA-87 or the curve P-521 for every key of a chain, the root's included, each certificate under the root signed with ML-DSA-87 or with ECDSA and SHA-512; under a pin, for the server's own key; `ErrWeakKey` otherwise | `Config.MinKeys`, for the whole transport: `StrongKeys`, the curve P-384, RSA from 3072 bits and the smaller ML-DSA as well; `AnyKeys`, whatever Go verifies |
 | Silent server | a request the server stops taking for a minute, a response that has not begun a minute after the request was sent, or a read of its body that waits a minute for a byte, fails with `ErrStalled` | `Config.StallTimeout`, negative to wait for ever |
 | Silent proxy | a proxy that has opened no connection to the server 20 seconds after it was connected to fails the request with `ErrStalled` | none |
 | Redirects | none from https to anything else, under any `http.Client`; at most 10 under `NewClient`; no `Referer` that names the address a redirect came from, under any `http.Client` | a client of your own, for another limit; a `Referer` of your own that names another address, which is sent |
@@ -47,12 +47,12 @@ P-521 from the root down, are what no public authority issues. A server of
 the public web is reached by a transport that says what it gives up:
 
 ```go
-client := xhttp.NewClient(xhttp.Config{TLS: xhttp.AnyHybrid, Certificates: xhttp.AnyKeys})
+client := xhttp.NewClient(xhttp.Config{MinTLS: xhttp.AnyPostQuantum, MinKeys: xhttp.AnyKeys})
 ```
 
-`AnyHybrid` still agrees its keys with ML-KEM, at its middle size and with a
-curve of 256 bits. A server that has no hybrid is `Classical`'s when it
-offers P-384 or P-521, and `Legacy`'s when all it offers is an exchange of
+`AnyPostQuantum` still agrees its keys with ML-KEM, at its middle size and with a
+curve of 256 bits. A server that has no hybrid is `StrongClassical`'s when it
+offers P-384 or P-521, and `AnyClassical`'s when all it offers is an exchange of
 256 bits, as many still do. `AnyKeys` takes the certificates the public web
 has: the curve P-256, Ed25519 and RSA of 2048 bits are among them. A server is as
 good as the best chain there is to it, so one chain the level takes is
@@ -95,8 +95,8 @@ itself, on its screen or its label, before it is given to `NewPin`. No
 request is sent, and there is no client that trusts a server unread.
 
 A device whose server agrees its keys by RSA and nothing else, as some
-embedded ones do, completes no handshake at `Legacy`: Go offers that
-exchange to nobody. `TLS: xhttp.Obsolete` offers it as well, with AES-GCM,
+embedded ones do, completes no handshake at `AnyClassical`: Go offers that
+exchange to nobody. `MinTLS: xhttp.Obsolete` offers it as well, with AES-GCM,
 to a pinned server and to no other. Such a session has no forward secrecy:
 whoever recorded it reads it the day they have the device's key.
 
@@ -215,7 +215,7 @@ made from, for a protocol that is spoken over TLS and is not HTTP: the same
 levels, the same ways to know the server, the same certificate presented.
 
 ```go
-dialer := xhttp.NewDialer(xhttp.Config{Pin: pin, TLS: xhttp.Legacy})
+dialer := xhttp.NewDialer(xhttp.Config{Pin: pin, MinTLS: xhttp.AnyClassical})
 
 conn, err := dialer.DialContext(ctx, "tcp", "device.test:8883")
 ```
@@ -274,7 +274,7 @@ err := server.Serve(listener)
   written to the server's `ErrorLog`, and the client is told with an alert
   of TLS, which a transport of this module reports as `ErrIdentityRefused`
   when the alert reaches it.
-- `Config.TLS` and `Config.Certificates` are a transport's levels, with the
+- `Config.MinTLS` and `Config.MinKeys` are a transport's levels, with the
   same zero values: a client that offers no key exchange of the first, or
   is known by a key the second does not take, completes no handshake. The
   server keeps its timeouts, the time it gives a handshake among them, and

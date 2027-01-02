@@ -467,7 +467,7 @@ func TestTheProgramIsAskedBeforeTheServerProvesItsKey(t *testing.T) {
 			var asked atomic.Int32
 
 			through := xhttp.NewClient(xhttp.Config{
-				TLS: xhttp.Legacy,
+				MinTLS: xhttp.AnyClassical,
 				Authority: under(roots, func(*url.URL) error {
 					asked.Add(1)
 
@@ -727,7 +727,7 @@ func TestAnAuthorityExcludesWhatItReplaces(t *testing.T) {
 		"alone":            {Authority: authority},
 		"with an Identity": {Authority: authority, Identity: always(&tls.Certificate{})},
 		"with the rest": {
-			Authority: authority, TLS: xhttp.Legacy, UserAgent: "contract/1", StallTimeout: -1, Offline: true,
+			Authority: authority, MinTLS: xhttp.AnyClassical, UserAgent: "contract/1", StallTimeout: -1, Offline: true,
 		},
 	} {
 		if panics(func() { xhttp.NewTransport(config) }) {

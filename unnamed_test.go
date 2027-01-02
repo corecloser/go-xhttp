@@ -229,7 +229,7 @@ func TestAnUnnamedServerIsHeldToTheLevels(t *testing.T) {
 			t.Errorf("a chain of P-256 at the zero level: %d, %v; want ErrWeakKey", status, err)
 		}
 
-		config := xhttp.Config{Roots: roots, Unnamed: true, Certificates: xhttp.AnyKeys}
+		config := xhttp.Config{Roots: roots, Unnamed: true, MinKeys: xhttp.AnyKeys}
 		if status, err := taking(t, light, config); err != nil || status != http.StatusOK {
 			t.Errorf("a chain of P-256 at AnyKeys: %d, %v; want it reached", status, err)
 		}
@@ -259,9 +259,9 @@ func TestAnUnnamedServerIsHeldToTheLevels(t *testing.T) {
 			t.Errorf("a server with TLS 1.2 alone, at the zero level: %v; want ErrHandshakeRefused", err)
 		}
 
-		config := xhttp.Config{Roots: roots, Unnamed: true, TLS: xhttp.Legacy}
+		config := xhttp.Config{Roots: roots, Unnamed: true, MinTLS: xhttp.AnyClassical}
 		if got, err := ask(t, xhttp.NewClient(config), server.address); err != nil || got.status != http.StatusOK {
-			t.Errorf("a server with TLS 1.2 alone, at Legacy: %+v, %v; want it reached", got, err)
+			t.Errorf("a server with TLS 1.2 alone, at AnyClassical: %+v, %v; want it reached", got, err)
 		}
 	})
 }
@@ -335,9 +335,9 @@ func TestUnnamedIsForRootsOfTheProgramsOwn(t *testing.T) {
 		"with an Authority":                  {Unnamed: true, Authority: authority},
 		"with an Authority and Roots":        {Unnamed: true, Authority: authority, Roots: roots},
 		"with an Identity and no Roots":      {Unnamed: true, Identity: identity},
-		"at Obsolete":                        {Unnamed: true, Roots: roots, TLS: xhttp.Obsolete},
-		"at a key level there is none of":    {Unnamed: true, Roots: roots, Certificates: xhttp.AnyKeys + 1},
-		"at a level of TLS there is none of": {Unnamed: true, Roots: roots, TLS: xhttp.Obsolete + 1},
+		"at Obsolete":                        {Unnamed: true, Roots: roots, MinTLS: xhttp.Obsolete},
+		"at a key level there is none of":    {Unnamed: true, Roots: roots, MinKeys: xhttp.AnyKeys + 1},
+		"at a level of TLS there is none of": {Unnamed: true, Roots: roots, MinTLS: xhttp.Obsolete + 1},
 	} {
 		if !panics(func() { xhttp.NewTransport(config) }) {
 			t.Errorf("Unnamed %s: NewTransport did not panic", name)
@@ -361,7 +361,7 @@ func TestUnnamedIsForRootsOfTheProgramsOwn(t *testing.T) {
 		"with Roots":       {Unnamed: true, Roots: roots},
 		"with an Identity": {Unnamed: true, Roots: roots, Identity: identity},
 		"at the lowest levels, offline": {
-			Unnamed: true, Roots: roots, TLS: xhttp.Legacy, Certificates: xhttp.AnyKeys, Offline: true,
+			Unnamed: true, Roots: roots, MinTLS: xhttp.AnyClassical, MinKeys: xhttp.AnyKeys, Offline: true,
 		},
 	} {
 		if panics(func() { xhttp.NewTransport(config) }) {

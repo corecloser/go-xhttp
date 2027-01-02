@@ -6,28 +6,28 @@ package xhttp
 type TLSLevel int
 
 const (
-	// HybridP384 is TLS 1.3 with one key exchange and no other: the curve
+	// StrongestPostQuantum is TLS 1.3 with one key exchange and no other: the curve
 	// P-384 together with ML-KEM-1024. A session it agreed is read only by
 	// what breaks both, and it is the one exchange Go offers of which that
 	// is said of two things that stand.
-	HybridP384 TLSLevel = iota
-	// AnyHybrid is TLS 1.3 with any post-quantum hybrid key exchange Go
+	StrongestPostQuantum TLSLevel = iota
+	// AnyPostQuantum is TLS 1.3 with any post-quantum hybrid key exchange Go
 	// offers, for a server that has no other: ML-KEM-768 together with
 	// X25519 or with the curve P-256 as well, which is ML-KEM-768 and what
 	// a curve of 256 bits is still worth. Go picks among them in an order
 	// of its own, and X25519 comes first in it.
-	AnyHybrid
-	// Classical is TLS 1.3 with, as well, an exchange on the curve P-384 or
+	AnyPostQuantum
+	// StrongClassical is TLS 1.3 with, as well, an exchange on the curve P-384 or
 	// P-521 alone, for a server that has no hybrid: what is agreed so is
 	// read by a quantum computer, whenever there is one. No exchange on a
 	// curve of 256 bits alone is in it.
-	Classical
-	// Legacy is TLS as Go defaults it, 1.2 and the key exchanges Go offers
+	StrongClassical
+	// AnyClassical is TLS as Go defaults it, 1.2 and the key exchanges Go offers
 	// unasked included, for a server that has nothing better. Go has
 	// exchanges it offers to nobody that does not ask, ML-KEM-1024 alone
 	// among them: no level offers those.
-	Legacy
-	// Obsolete is Legacy and, as well, the RSA key exchange of TLS 1.2
+	AnyClassical
+	// Obsolete is AnyClassical and, as well, the RSA key exchange of TLS 1.2
 	// with AES-GCM, which Go offers to nobody that does not ask for it: for
 	// a device whose server has no other. Such a session has no forward
 	// secrecy: whoever recorded it reads it the day they have the server's
@@ -54,10 +54,10 @@ const (
 	// SHA-512. No public authority issues such a chain: it is for servers
 	// under an authority of the program's own.
 	StrongestKeys KeyLevel = iota
-	// LongKeys is, as well, the curve P-384, RSA from 3072 bits, and
+	// StrongKeys is, as well, the curve P-384, RSA from 3072 bits, and
 	// ML-DSA-44 and ML-DSA-65, signed with whatever crypto/x509 verifies:
 	// no curve of 256 bits, Ed25519 included, and no shorter RSA.
-	LongKeys
+	StrongKeys
 	// AnyKeys is any key crypto/x509 verifies, the curve P-256, Ed25519
 	// and RSA of 2048 bits included: what most servers of the public web
 	// have.

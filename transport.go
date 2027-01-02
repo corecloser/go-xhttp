@@ -150,7 +150,7 @@ func known(config Config, made string) {
 
 	// An exchange with no forward secrecy is for the one server the program
 	// names by its certificate, never for whatever host a request is for.
-	if config.TLS == Obsolete && !config.Pin.set {
+	if config.MinTLS == Obsolete && !config.Pin.set {
 		panic("xhttp: the Obsolete level is for a pinned server and no other: Config.Pin must be set")
 	}
 }
@@ -206,17 +206,17 @@ func onThisHost(proxy *url.URL) bool {
 }
 
 func tlsConfig(config Config) *tls.Config {
-	// #nosec G402 -- Legacy is Go's own floor, and a transport gets it only by name
+	// #nosec G402 -- AnyClassical is Go's own floor, and a transport gets it only by name
 	made := &tls.Config{RootCAs: config.Roots}
 
-	if !trust.KeyLevel(int(config.Certificates)) {
-		panic(fmt.Sprintf("xhttp: there is no key level %d", config.Certificates))
+	if !trust.KeyLevel(int(config.MinKeys)) {
+		panic(fmt.Sprintf("xhttp: there is no key level %d", config.MinKeys))
 	}
 
 	// crypto/tls calls it for every handshake, a resumed one included, once
 	// it has verified what it verifies: the chains it found are in the state.
 	made.VerifyConnection = func(state tls.ConnectionState) error {
-		return trust.Held(int(config.Certificates), state.VerifiedChains, ErrWeakKey)
+		return trust.Held(int(config.MinKeys), state.VerifiedChains, ErrWeakKey)
 	}
 
 	if config.Pin.set {
@@ -229,7 +229,7 @@ func tlsConfig(config Config) *tls.Config {
 			}
 
 			// Known by its key and by no chain: the key is all there is.
-			return trust.Held(int(config.Certificates), [][]*x509.Certificate{state.PeerCertificates[:1]}, ErrWeakKey)
+			return trust.Held(int(config.MinKeys), [][]*x509.Certificate{state.PeerCertificates[:1]}, ErrWeakKey)
 		}
 	}
 
@@ -239,12 +239,12 @@ func tlsConfig(config Config) *tls.Config {
 		// this is set to.
 		made.InsecureSkipVerify = true // #nosec G402 -- VerifyConnection holds every handshake to the roots
 		made.VerifyConnection = func(state tls.ConnectionState) error {
-			return trust.Unnamed(state.PeerCertificates, config.Roots, int(config.Certificates), ErrWeakKey)
+			return trust.Unnamed(state.PeerCertificates, config.Roots, int(config.MinKeys), ErrWeakKey)
 		}
 	}
 
-	if !trust.Level(made, int(config.TLS)) {
-		panic(fmt.Sprintf("xhttp: there is no TLS level %d", config.TLS))
+	if !trust.Level(made, int(config.MinTLS)) {
+		panic(fmt.Sprintf("xhttp: there is no TLS level %d", config.MinTLS))
 	}
 
 	return made
